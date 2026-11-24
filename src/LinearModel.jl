@@ -207,5 +207,6 @@ function NLPModels.hprod!(
     Hv::AbstractVector;
     obj_weight::Real = one(T),
 ) where {T,VT}
+    fill!(Hv, zero(T))
     return Hv
 end

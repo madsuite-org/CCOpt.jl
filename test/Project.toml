@@ -1,5 +1,6 @@
 [deps]
 ADNLPModels = "54578032-b7ea-4c30-94aa-7cbd1cce6c9a"
+HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MPCCModels = "cbaba3ef-cedb-4e5a-9903-71bbac24a74a"
 MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
@@ -7,5 +8,6 @@ MathOptComplements = "3144fb79-1414-4d28-b1d1-63dadd798e24"
 MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 NLPModels = "a4795742-8479-5a88-8948-cc11e1c8c1a6"
 NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
+SolverCore = "ff4d7338-4cf1-434d-91df-b86cb86fb843"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"

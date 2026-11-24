@@ -43,6 +43,8 @@ function BigMModel(lpcc::LPCCModel{T,VT}, M::T) where {T,VT}
         x0 = x0,
         nnzj = nnzj,
         lin_nnzj = lin_nnzj,
+        nln_nnzj = 0,
+        lin = 1:(ncon+2*ncc),
     )
     # build bigm addition
     Mrows = IndexSet(undef, 4*ncc)
@@ -90,38 +92,69 @@ function NLPModels.grad!(bigm::BigMModel, x::AbstractVector, gx::AbstractVector)
 end
 
 function NLPModels.objgrad!(bigm::BigMModel, x::AbstractVector, g::AbstractVector)
-    (obj, g) = @views(
-        NLPModels.objgrad!(bigm.lpcc, x[1:get_nvar(bigm.lpcc)], g[1:get_nvar(bigm.lpcc)])
-    )
-    g[(get_nvar(bigm.lpcc)+1):bigm.meta.nvar] .= 0
-    return obj, g
+    nvar = get_nvar(bigm.lpcc)
+    f, _ = @views NLPModels.objgrad!(bigm.lpcc, x[1:nvar], g[1:nvar])
+    g[(nvar+1):bigm.meta.nvar] .= 0
+    return f, g
+end
+
+# Big-M rows, in the order of `Mrows`/`Mvals`:
+#   -x₁ᵢ + M sᵢ ≥ -l₁ᵢ          (x₁ᵢ - l₁ᵢ ≤ M sᵢ)
+#   -x₂ᵢ - M sᵢ ≥ -l₂ᵢ - M      (x₂ᵢ - l₂ᵢ ≤ M (1 - sᵢ))
+function _bigm_cons!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
+    ncon, ncc, nvar = get_ncon(bigm.lpcc), get_ncc(bigm.lpcc), get_nvar(bigm.lpcc)
+    ind_cc1, ind_cc2 = get_ind_cc1(bigm.lpcc), get_ind_cc2(bigm.lpcc)
+    for ii in 1:ncc
+        M = bigm.Mvals[4*ii-2]
+        cx[ncon+ii] = -x[ind_cc1[ii]] + M * x[nvar+ii]
+        cx[ncon+ncc+ii] = -x[ind_cc2[ii]] - M * x[nvar+ii]
+    end
+    return cx
 end
 
 function NLPModels.cons!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
-    lpcc_ncon = get_ncon(bigm.lpcc)
-    if get_ncon(bigm.lpcc.nlp) > 0
-        @views(cons!(bigm.lpcc, x[1:get_nvar(bigm.lpcc)], cx[1:lpcc_ncon]))
+    ncon = get_ncon(bigm.lpcc)
+    if ncon > 0
+        @views cons!(bigm.lpcc, x[1:get_nvar(bigm.lpcc)], cx[1:ncon])
     end
-    @views begin
-        cx[(lpcc_ncon+1):(lpcc_ncon+get_ncc(bigm.lpcc))] .=
-            M .- comp_res_left(bigm.lpcc, x[1:get_nvar(bigm.lpcc)])
-        cx[(lpcc_ncon+get_ncc(bigm.lpcc)+1):(lpcc_ncon+2*get_ncc(bigm.lpcc))] .=
-            -M .- comp_res_left(bigm.lpcc, x[1:get_nvar(bigm.lpcc)])
-    end
-    return cx
+    return _bigm_cons!(bigm, x, cx)
 end
 
-function NLPModels.cons_lin!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
-    @views begin
-        if get_ncon(bigm.lpcc.nlp) > 0
-            return cons_lin!(bigm.lpcc, x[1:get_nvar(bigm.lpcc)], cx)
-        end
-        cx[(lpcc_ncon+1):(lpcc_ncon+get_ncc(bigm.lpcc))] .=
-            M .- comp_res_left(bigm.lpcc, x[1:get_nvar(bigm.lpcc)])
-        cx[(lpcc_ncon+get_ncc(bigm.lpcc)+1):(lpcc_ncon+2*get_ncc(bigm.lpcc))] .=
-            -M .- comp_res_left(bigm.lpcc, x[1:get_nvar(bigm.lpcc)])
-    end
-    return cx
+# All the constraints of a big-M model are linear.
+NLPModels.cons_lin!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector) =
+    NLPModels.cons!(bigm, x, cx)
+
+NLPModels.cons_nln!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector) = cx
+
+function NLPModels.jprod!(bigm::BigMModel, x::AbstractVector, v::AbstractVector, Jv::AbstractVector)
+    return mul!(Jv, jac(bigm, x), v)
+end
+
+function NLPModels.jprod_lin!(
+    bigm::BigMModel,
+    x::AbstractVector,
+    v::AbstractVector,
+    Jv::AbstractVector,
+)
+    return mul!(Jv, jac(bigm, x), v)
+end
+
+function NLPModels.jtprod!(
+    bigm::BigMModel,
+    x::AbstractVector,
+    v::AbstractVector,
+    Jtv::AbstractVector,
+)
+    return mul!(Jtv, transpose(jac(bigm, x)), v)
+end
+
+function NLPModels.jtprod_lin!(
+    bigm::BigMModel,
+    x::AbstractVector,
+    v::AbstractVector,
+    Jtv::AbstractVector,
+)
+    return mul!(Jtv, transpose(jac(bigm, x)), v)
 end
 
 function NLPModels.jac_structure!(

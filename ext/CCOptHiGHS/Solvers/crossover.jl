@@ -1,6 +1,7 @@
 function CCOpt.solve_lpcc(
     lpcc::CCOpt.LPCCModel,
     solver_opts::CCOpt.HiGHSLPCCSolverOptions;
+    output_flag::Bool = false,
     kwargs...,
 )
     bigm = CCOpt.BigMModel(lpcc, solver_opts.M)
@@ -36,11 +37,18 @@ function CCOpt.solve_lpcc(
         A.nzval,# a_value
         int,# integrality
     )
-    status = Highs_setBoolOptionValue(highs, "output_flag", true)
-    status = Highs_run(highs)
-    status = Highs_getSolution(highs, col_value, C_NULL, row_value, C_NULL)
-    y = Vector{Bool}(undef, get_ncc(lpcc))
-    y .= col_value[(get_nvar(lpcc)+1):end] .>= 0.5
-    stats = (objective=Highs_getObjectiveValue(highs), solution=col_value[1:get_nvar(lpcc)])
-    return Highs_getModelStatus(highs) == kHighsModelStatusOptimal, stats, y
+    try
+        Highs_setBoolOptionValue(highs, "output_flag", output_flag)
+        Highs_run(highs)
+        Highs_getSolution(highs, col_value, C_NULL, row_value, C_NULL)
+        y = Vector{Bool}(undef, get_ncc(lpcc))
+        y .= col_value[(get_nvar(lpcc)+1):end] .>= 0.5
+        stats = (
+            objective = Highs_getObjectiveValue(highs),
+            solution = col_value[1:get_nvar(lpcc)],
+        )
+        return Highs_getModelStatus(highs) == kHighsModelStatusOptimal, stats, y
+    finally
+        Highs_destroy(highs)
+    end
 end
