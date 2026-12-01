@@ -10,6 +10,7 @@ As CCopt is built on `MadNLP` we point the user to the [`MadNLP` options referen
     One important `MadNLP` option to note is `bound_relax_factor`. 
     When solving MPCCs it is important to set this to `0.0` to ensure the nonnegativity 
     of the complementarity is respected.
+    This is currently set by default in `CCOpt`.
     
 ## Relaxation Solver
 ### Relaxation parameter updates
@@ -28,7 +29,7 @@ ScheduledRelaxationUpdate
 ### Endgame strategy
 When approaching a solution of an MPCC using a progressively tighter relaxation, 
 the problem of solving the linearized KKT system can become quite difficult.
-We implement a safeguarding heuristic for this which selectively relaxes the 
+We implement a safeguarding heuristic that selectively relaxes the 
 lower bounds of the complementarity variables, based on multiplier estimates.
 ```@docs
 AbstractEndgameStrategy
@@ -37,12 +38,12 @@ RelaxLBEndgameStrategy
 ```
 
 ### Q-Regularization
-In order to regularize the non-convex contribution of the relaxed complementarity 
+In order to regularize the non-convex contributions of the relaxed complementarity 
 constraints to the Hessian of the Lagrangian function, we provide two choices
 of specialized algorithm:
 
-- `critical_rho`: use a maximal factor (in `[0,1]`) which makes each two by two complementarity hessian positive definite.
-- `eigenvalue_decomposition`: projects the matrix into the space of positive matrices by clipping the minimum eigenvalue.
+- `critical_rho`: use a maximal factor (in `[0,1]`) which makes each two by two complementarity Hessian positive definite.
+- `eigenvalue_decomposition`: projects the matrix into the space of positive definite matrices by clipping the minimum eigenvalue.
 
 ## List of Options
 ### Relaxation Solver

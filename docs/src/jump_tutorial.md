@@ -1,5 +1,5 @@
 # JuMP Tutorial
-On this page we provide a brief documentation for how to use `CCOpt` with the `JuMP` modelling tool.
+On this page we provide a brief documentation for how to use `CCOpt` with the `JuMP` modeller.
 
 ## Prerequisites
 In order to use `CCOpt` to solve complementarity problems modelled in [`JuMP`](https://jump.dev/JuMP.jl/stable/) you need to first install the required packages:
@@ -10,7 +10,7 @@ using NLPModelsJuMP
 using CCOpt
 ```
 
-The package `MathOptComplements` in particular provides the required reformulations which take `MOI.Complments` constraints applies the necessary reformulation to the structure of problem required by `CCOpt`.
+The package [`MathOptComplements`](https://github.com/jump-dev/MathOptComplements.jl) in particular provides the required reformulations which take `MOI.Complements` constraints applies the necessary reformulation to the structure of problem required by `CCOpt`.
 
 ## Modelling
 ```@example JuMP_tutorial
@@ -23,7 +23,7 @@ println(model)
 ```
 
 Modelling an MPCC in `JuMP` is done through the use of [`∈ MOI.Complements(2)`](@extref JuMP :jl:type:`MathOptInterface.Complements`).
-Note that mixed complementarity constraints are reformulated to standard complementarity constraints, as these are not supported directly by `CCOpt`.
+Note that mixed complementarity constraints are automatically reformulated to standard complementarity constraints by `MathOptComplements`, as these are not supported directly by `CCOpt`.
 
 ## Solving
 ```@example JuMP_tutorial

@@ -269,7 +269,7 @@ end
 # Options struct
 """
   Primary options structure for the `CCOpt` relaxation based solver.
-  This contains options related to the handling of complementarity constrants and `RelaxationSolver` related logging.
+  This contains options related to the handling of complementarity constraints and `RelaxationSolver` related logging.
 
   # Fields:
 
@@ -349,7 +349,7 @@ end
 
     - `:none`: Does no regularization.
     - `:critical_rho`: Clips each Lagrange multiplier to the critical value maintaining a threshold positive definiteness.
-    - `:eigenvalue_decomposition`: Project each 2 by 2 matrix to the space of Positive semi-definite matrices, by cliping their eigenvalues to [`min_eig_value`, `max_eig_value`].
+    - `:eigenvalue_decomposition`: Project each 2 by 2 matrix to the space of positive definite matrices, by cliping their eigenvalues to [`min_eig_value`, `max_eig_value`].
     """
     q_regularization::Symbol = :none
 

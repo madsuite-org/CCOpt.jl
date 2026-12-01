@@ -1,7 +1,7 @@
 
 """
   Primary options structure for the `CCOpt` penalty based solver.
-  This contains options related to the handling of complementarity constrants and `PenaltySolver` related logging.
+  This contains options related to the handling of complementarity constraints and `PenaltySolver` related logging.
 
   # Fields:
 
@@ -69,7 +69,7 @@
 
     - `:none`: Does no regularization.
     - `:critical_rho`: Clips the penalty for each complementarity to the critical value maintaining a threshold positive definiteness.
-    - `:eigenvalue_decomposition`: Project each 2 by 2 matrix to the space of Positive semi-definite matrices, by cliping their eigenvalues to [`min_eig_value`, `max_eig_value`].
+    - `:eigenvalue_decomposition`: Project each 2 by 2 matrix to the space of positive definite matrices, by cliping their eigenvalues to [`min_eig_value`, `max_eig_value`].
     """
     q_regularization::Symbol = :critical_rho
 
