@@ -6,6 +6,7 @@ ExaModels = "1037b233-b668-4ce9-9b63-f9f681f55dd2"
 JuMP = "4076af6c-e467-56ae-b986-b466b2749572"
 MPCCBenchmark = "73e39df8-f0b4-4047-96d4-8c5f970303c6"
 MPCCModels = "cbaba3ef-cedb-4e5a-9903-71bbac24a74a"
+MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
 MathOptComplements = "3144fb79-1414-4d28-b1d1-63dadd798e24"
 NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
 
