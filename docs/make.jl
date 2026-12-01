@@ -22,8 +22,11 @@ makedocs(
         "Home" => "index.md",
         "Installation" => "installation.md",
         "List of Options" => "options.md",
-        "CasADi Tutorial" => "casadi_tutorial.md",
-        "JuMP Tutorial" => "jump_tutorial.md",
+        "Tutorials" => [
+            "CasADi Tutorial" => "casadi_tutorial.md",
+            "JuMP Tutorial" => "jump_tutorial.md",
+            "Crossover Tutorial" => "crossover_tutorial.md",
+        ],
     ],
     plugins = [links],
 )
