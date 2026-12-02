@@ -2,7 +2,7 @@ const CROSSOVER_STATUSES = Dict(
     :b_stat => "B-Stationary point",
     :proj_failed => "Projection failed",
     :tr_min => "reached minimum trust region",
-    :tiny_steps => "BNLP taking tiny steps",
+    :tiny_step => "BNLP taking tiny steps",
     :max_iter => "maximum iteration",
 )
 

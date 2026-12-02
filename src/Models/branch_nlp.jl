@@ -110,7 +110,7 @@ function NLPModels.jprod!(
     Jv::AbstractVector,
 )
     # TODO(@anton) do this in a smarter way
-    Jv[1:bnlp.meta.nlin] = jac(bnlp, x) * v
+    Jv[1:bnlp.meta.ncon] = jac(bnlp, x) * v
     return Jv
 end
 
@@ -194,5 +194,5 @@ function NLPModels.hprod!(
     Hv::AbstractVector;
     obj_weight::Real = one(T),
 ) where {T,VT}
-    return hess_coord!(bnlp.mpcc, x, y, v, Hv; obj_weight = obj_weight)
+    return hprod!(bnlp.mpcc, x, y, v, Hv; obj_weight = obj_weight)
 end
