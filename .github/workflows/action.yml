@@ -17,7 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-          os: [ubuntu-latest, windows-latest, macos-latest]
+          os: [ubuntu-latest, windows-latest]
+          #, macos-latest is currently disabled because gitub runners are having constant capacity issues.
+          # TODO(@anton) when/if this is resolved, re-enable the macos tests
           julia-version: ['1', 'lts', 'pre']
           julia-arch: [x64]
     steps:
