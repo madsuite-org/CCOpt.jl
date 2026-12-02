@@ -4,6 +4,12 @@ import MPCCModels
 import MadNLP
 import Test
 
+struct MissingBarrierMapping <: CCOpt.AbstractFixedRelaxationUpdate{Float64} end
+
+Test.@testset "Fixed relaxation rule without a barrier mapping" begin
+    Test.@test_throws MethodError CCOpt.initial_sigma(MissingBarrierMapping(), 0.1)
+end
+
 Test.@testset "Scaled Scholtes rows" begin
     # The first product row is scaled by 0.01, the second is unscaled.
     nlp = ADNLPModels.ADNLPModel(

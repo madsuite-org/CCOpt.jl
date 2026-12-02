@@ -13,10 +13,11 @@ function update_sigma!(
     rnlp::AbstractMPCCRelaxation{T},
     solver::RelaxationSolver{T},
 ) where {T}
-    sigma = sigma_from_mu(solver, relax, solver.ipm.mu)
+    sigma = sigma_from_mu(relax, solver.ipm.mu)
     if relax.monotone
         sigma = min(get_relaxation(rnlp)[1], sigma)
     end
+    # The barrier update decides whether to reset the filter.
     set_solver_relaxation!(rnlp, solver, sigma)
     return nothing
 end
@@ -277,9 +278,9 @@ function update_sigma!(
     end
 end
 
-# LOQO needs the interior primal point. All other built-in rules can set sigma
-# before MadNLP initializes its inequality slacks and filter.
-initial_sigma(::AbstractRelaxationUpdate, mu) = mu
+# LOQO uses mu until the interior primal point is available.
+initial_sigma(::LOQORelaxationUpdate, mu) = mu
+initial_sigma(relax::AbstractFixedRelaxationUpdate, mu) = sigma_from_mu(relax, mu)
 initial_sigma(relax::ScheduledRelaxationUpdate, mu) = relax.sigma_init
 
 function initial_sigma(relax::TwoSidedScholtesUpdate, mu)
@@ -305,15 +306,15 @@ function sigma_from_mu(
 end
 
 function sigma_from_mu(solver::RelaxationSolver, relax::AbstractFixedRelaxationUpdate, mu)
-    return initial_sigma(relax, mu)
+    return sigma_from_mu(relax, mu)
 end
 
-function initial_sigma(relax::ProportionalRelaxationUpdate{T}, mu::T) where {T}
+function sigma_from_mu(relax::ProportionalRelaxationUpdate{T}, mu::T) where {T}
     sigma_candidate = relax.sigma_mu_ratio*(mu^relax.sigma_mu_exp)
     return max(sigma_candidate, relax.sigma_min)
 end
 
-function initial_sigma(relax::RolloffRelaxationUpdate{T}, mu::T) where {T}
+function sigma_from_mu(relax::RolloffRelaxationUpdate{T}, mu::T) where {T}
     sigma_candidate =
         relax.rolloff_max*(
             mu^relax.rolloff_slope
