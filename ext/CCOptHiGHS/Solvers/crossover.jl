@@ -5,6 +5,7 @@ function CCOpt.solve_lpcc(
     kwargs...,
 )
     bigm = CCOpt.BigMModel(lpcc, solver_opts.M)
+    CCOpt.calculate_M_from_bounds!(bigm, solver_opts.M)
     A = jac(bigm, get_x0(bigm))
     int = Vector{HiGHS.HighsInt}(undef, get_nvar(bigm))
     int[1:get_nvar(lpcc)] .= kHighsVarTypeContinuous

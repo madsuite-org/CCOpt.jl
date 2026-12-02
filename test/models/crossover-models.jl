@@ -65,7 +65,7 @@ end
         is_cc[get_ind_cc1(mpcc)] .= true
         is_cc[get_ind_cc2(mpcc)] .= true
         @test get_lvar(lpcc)[is_cc] ≈ (get_lvar(nlp) .- x)[is_cc]
-        @test get_uvar(lpcc)[is_cc] == fill(Inf, count(is_cc))
+        @test get_uvar(lpcc)[is_cc] == (get_uvar(nlp) .- x)[is_cc]
         @test get_lvar(lpcc)[.!is_cc] ≈ max.(-tr, get_lvar(nlp) .- x)[.!is_cc]
         @test get_uvar(lpcc)[.!is_cc] ≈ min.(tr, get_uvar(nlp) .- x)[.!is_cc]
     end
@@ -77,7 +77,7 @@ end
         ind1, ind2 = get_ind_cc1(mpcc), get_ind_cc2(mpcc)
         @test get_lvar(bnlp) == get_lvar(nlp)
         @test get_uvar(bnlp)[ind1] == [Inf, 0, Inf]
-        @test get_uvar(bnlp)[ind2] == [0, Inf, 0]
+        @test get_uvar(bnlp)[ind2] == [0, 10.0, 0]
         # Changing the branch's starting point must not change the MPCC's.
         x0 = copy(get_x0(mpcc))
         get_x0(bnlp) .= 5
@@ -133,5 +133,27 @@ end
             J = J,
         )
         @test cons_lin(bigm, z) ≈ J * z
+
+        # Test calculating M from bounds
+        CCOpt.calculate_M_from_bounds!(bigm, M)
+        u = get_uvar(lpcc)
+        @test get_lcon(bigm)[(ncon+ncc+1):end] ≈ (.-l[ind2] .- min.(u[ind2] .- l[ind2], M))
+        J_updated = zeros(ncon + 2 * ncc, n + ncc)
+        J_updated[1:ncon, 1:n] .= A
+        for ii in 1:ncc
+            J_updated[ncon+ii, ind1[ii]] = -1
+            J_updated[ncon+ii, n+ii] = min(u[ind1[ii]] - l[ind1[ii]], M)
+            J_updated[ncon+ncc+ii, ind2[ii]] = -1
+            J_updated[ncon+ncc+ii, n+ii] = -min(u[ind2[ii]] - l[ind2[ii]], M)
+        end
+
+        test_callbacks(
+            bigm,
+            z;
+            f = obj(lpcc, z[1:n]),
+            g = [grad(lpcc, z[1:n]); zeros(ncc)],
+            c = J_updated * z,
+            J = J_updated,
+        )
     end
 end

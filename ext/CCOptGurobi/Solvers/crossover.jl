@@ -1,10 +1,11 @@
 function CCOpt.solve_lpcc(
     lpcc::CCOpt.LPCCModel,
     solver_opts::CCOpt.GurobiLPCCSolverOptions;
-    method=-1,
+    method = -1,
     kwargs...,
 )
     bigm = CCOpt.BigMModel(lpcc, solver_opts.M)
+    CCOpt.calculate_M_from_bounds!(bigm, solver_opts.M)
     A = permutedims(jac(bigm, get_x0(bigm))) # @anton This is slow but eh.
     int = Vector{Cchar}(undef, get_nvar(bigm))
     int[1:get_nvar(lpcc)] .= GRB_CONTINUOUS
@@ -49,15 +50,15 @@ function CCOpt.solve_lpcc(
             model.x,
             get_ncon(bigm),
             get_nnzj(bigm),
-            convert(Array{Cint, 1}, A.colptr .- 1),
-            convert(Array{Cint, 1}, A.rowval .- 1),
+            convert(Array{Cint,1}, A.colptr .- 1),
+            convert(Array{Cint,1}, A.rowval .- 1),
             A.nzval,
             get_lcon(bigm),
             get_ucon(bigm),
             C_NULL,
         )
         if !get_minimize(bigm)
-            GRBsetintattr(model.x, GRB_INT_ATTR_MODELSENSE, GRB_MAXIMIZE);
+            GRBsetintattr(model.x, GRB_INT_ATTR_MODELSENSE, GRB_MAXIMIZE)
         end
         GRBoptimize(model.x)
 
@@ -76,7 +77,7 @@ function CCOpt.solve_lpcc(
 
         y = Vector{Bool}(undef, get_ncc(lpcc))
         y .= col_value[(get_nvar(lpcc)+1):end] .>= 0.5
-        stats = (objective=objective, solution=col_value[1:get_nvar(lpcc)])
+        stats = (objective = objective, solution = col_value[1:get_nvar(lpcc)])
         return optimal, stats, y
     finally
         model.x == C_NULL || GRBfreemodel(model.x)

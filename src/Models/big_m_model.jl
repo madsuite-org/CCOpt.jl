@@ -3,12 +3,6 @@
 struct BigMModel{T,VT,MT<:LPCCModel} <: AbstractNLPModel{T,VT}
     lpcc::MT
     meta::NLPModels.NLPModelMeta{T,VT}
-
-    """
-    Variable-wise ``M``
-    """
-    Ms::VT
-
     # Sparse contribution of big-M constraints
     Mrows::IndexSet
     Mcols::IndexSet
@@ -54,30 +48,29 @@ function BigMModel(lpcc::LPCCModel{T,VT}, M::T) where {T,VT}
         lin = 1:(ncon+2*ncc),
     )
 
-    Ms = fill!(VT(undef, ncc), M)
     # build bigm addition
     Mrows = IndexSet(undef, 4*ncc)
     Mcols = IndexSet(undef, 4*ncc)
     Mvals = VT(undef, 4*ncc)
 
     for ii in 1:ncc
-        # Ms-x_1 > -lbx_2
+        # Ms-x_1 > -lbx_1
         Mrows[4*ii-3] = ncon + ii
         Mrows[4*ii-2] = ncon + ii
-        Mcols[4*ii-3] = get_ind_cc1(lpcc)[ii]
+        Mcols[4*ii-3] = ind_cc1[ii]
         Mcols[4*ii-2] = nvar + ii
         Mvals[4*ii-3] = -1.0
         Mvals[4*ii-2] = M
         # -Ms-x_2 > -M - lbx_2
         Mrows[4*ii-1] = ncon + ncc + ii
         Mrows[4*ii] = ncon + ncc + ii
-        Mcols[4*ii-1] = get_ind_cc2(lpcc)[ii]
+        Mcols[4*ii-1] = ind_cc2[ii]
         Mcols[4*ii] = nvar + ii
         Mvals[4*ii-1] = -1.0
         Mvals[4*ii] = -M
     end
 
-    return BigMModel(lpcc, meta, Ms, Mrows, Mcols, Mvals)
+    return BigMModel(lpcc, meta, Mrows, Mcols, Mvals)
 end
 
 # Counters should be forwarded
@@ -114,9 +107,10 @@ function _bigm_cons!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
     ncon, ncc, nvar = get_ncon(bigm.lpcc), get_ncc(bigm.lpcc), get_nvar(bigm.lpcc)
     ind_cc1, ind_cc2 = get_ind_cc1(bigm.lpcc), get_ind_cc2(bigm.lpcc)
     for ii in 1:ncc
-        M = bigm.Mvals[4*ii-2]
-        cx[ncon+ii] = -x[ind_cc1[ii]] + M * x[nvar+ii]
-        cx[ncon+ncc+ii] = -x[ind_cc2[ii]] - M * x[nvar+ii]
+        M1 = bigm.Mvals[4*ii-2]
+        M2 = bigm.Mvals[4*ii]
+        cx[ncon+ii] = -x[ind_cc1[ii]] + M1 * x[nvar+ii]
+        cx[ncon+ncc+ii] = -x[ind_cc2[ii]] + M2 * x[nvar+ii]
     end
     return cx
 end
@@ -221,4 +215,23 @@ function NLPModels.jac_lin_coord!(bigm::BigMModel, x::AbstractVector, j::Abstrac
     j[(get_lin_nnzj(bigm.lpcc)+1):end] .= bigm.Mvals
 
     return j
+end
+
+function calculate_M_from_bounds!(bigm::BigMModel, M_max::T) where {T<:Real}
+    lpcc = bigm.lpcc
+    ncon = get_ncon(lpcc)
+    ncc = get_ncc(lpcc)
+    for ii in 1:ncc
+        # Calculate M1 = min(ubx_1 - lbx_1, M)
+        l = get_lvar(lpcc)[get_ind_cc1(bigm.lpcc)[ii]]
+        u = get_uvar(lpcc)[get_ind_cc1(bigm.lpcc)[ii]]
+        M = min(M_max, u-l)
+        bigm.Mvals[4*ii-2] = M
+        # Calculate M2 = min(ubx_2 - lbx_2, M)
+        l = get_lvar(lpcc)[get_ind_cc2(bigm.lpcc)[ii]]
+        u = get_uvar(lpcc)[get_ind_cc2(bigm.lpcc)[ii]]
+        M = min(M_max, u-l)
+        bigm.Mvals[4*ii] = -M
+        bigm.meta.lcon[ncon+ncc+ii] = -l - M
+    end
 end
