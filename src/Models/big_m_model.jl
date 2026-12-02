@@ -3,6 +3,13 @@
 struct BigMModel{T,VT,MT<:LPCCModel} <: AbstractNLPModel{T,VT}
     lpcc::MT
     meta::NLPModels.NLPModelMeta{T,VT}
+
+    """
+    Variable-wise ``M``
+    """
+    Ms::VT
+
+    # Sparse contribution of big-M constraints
     Mrows::IndexSet
     Mcols::IndexSet
     Mvals::VT
@@ -46,6 +53,8 @@ function BigMModel(lpcc::LPCCModel{T,VT}, M::T) where {T,VT}
         nln_nnzj = 0,
         lin = 1:(ncon+2*ncc),
     )
+
+    Ms = fill!(VT(undef, ncc), M)
     # build bigm addition
     Mrows = IndexSet(undef, 4*ncc)
     Mcols = IndexSet(undef, 4*ncc)
@@ -68,7 +77,7 @@ function BigMModel(lpcc::LPCCModel{T,VT}, M::T) where {T,VT}
         Mvals[4*ii] = -M
     end
 
-    return BigMModel(lpcc, meta, Mrows, Mcols, Mvals)
+    return BigMModel(lpcc, meta, Ms, Mrows, Mcols, Mvals)
 end
 
 # Counters should be forwarded
@@ -121,12 +130,18 @@ function NLPModels.cons!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
 end
 
 # All the constraints of a big-M model are linear.
-NLPModels.cons_lin!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector) =
-    NLPModels.cons!(bigm, x, cx)
+function NLPModels.cons_lin!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector)
+    return NLPModels.cons!(bigm, x, cx)
+end
 
 NLPModels.cons_nln!(bigm::BigMModel, x::AbstractVector, cx::AbstractVector) = cx
 
-function NLPModels.jprod!(bigm::BigMModel, x::AbstractVector, v::AbstractVector, Jv::AbstractVector)
+function NLPModels.jprod!(
+    bigm::BigMModel,
+    x::AbstractVector,
+    v::AbstractVector,
+    Jv::AbstractVector,
+)
     return mul!(Jv, jac(bigm, x), v)
 end
 
