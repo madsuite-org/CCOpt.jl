@@ -44,8 +44,9 @@ function _update_monotone!(
         inf_relaxed_cc = zero(T)
         sigma_old = get_relaxation(rnlp)
         for ii in 1:ncc
-            inf_relaxed_cc =
-                max(inf_relaxed_cc, abs(ipm.c[end-ncc+ii]+sigma_old[ii]-sigma_candidate))
+            row = length(ipm.c)-ncc+ii
+            c = ipm.c[row] + ipm.cb.con_scale[row]*(sigma_old[ii]-sigma_candidate)
+            inf_relaxed_cc = max(inf_relaxed_cc, abs(c))
         end
         inf_pr = max(inf_pr, inf_relaxed_cc)
         empty!(ipm.filter)
@@ -97,7 +98,8 @@ function set_aug_rhs_aff!(
 
     px .= .-f .+ zl .- zu .- ipm.jacl
     py .= .-c
-    py[(ncon+1):(ncon+ncc)] .-= get_relaxation(solver.rnlp)
+    rows = (ncon+1):(ncon+ncc)
+    @views py[rows] .-= ipm.cb.con_scale[rows] .* get_relaxation(solver.rnlp)
     pzl .= (ipm.xl_r .- ipm.x_lr) .* ipm.zl_r
     pzu .= (ipm.xu_r .- ipm.x_ur) .* ipm.zu_r
     return

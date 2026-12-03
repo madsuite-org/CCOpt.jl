@@ -460,7 +460,8 @@ function RelaxationSolver(
         ipm = MadNLP.MadNLPSolver(rnlp; bound_relax_factor = zero(T), ipm_options...)
     end
     cnt = CCOptCounters(counters = ipm.cnt)
-    initialize_relaxation(rnlp, ipm.opt.barrier.mu_init, solver_opts.delta_init)
+    sigma = initial_sigma(solver_opts.relaxation_update, ipm.opt.barrier.mu_init)
+    initialize_relaxation(rnlp, sigma, solver_opts.delta_init)
 
     iterates_logger = IterateLogger(
         file = solver_opts.iterates_fname == "" ? nothing :

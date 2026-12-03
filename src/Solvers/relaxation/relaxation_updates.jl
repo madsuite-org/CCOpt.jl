@@ -1,46 +1,24 @@
-function update_sigma!(
-    relax::ProportionalRelaxationUpdate{T},
-    rnlp::AbstractMPCCRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
+# MadNLP stores c = scale * (product - sigma) - slack on the last ncc rows.
+function set_solver_relaxation!(rnlp, solver, sigma)
     ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    sigma_candidate = sigma_from_mu(solver, relax, solver.ipm.mu)
-    if relax.monotone
-        set_relaxation(rnlp, min(solver.rnlp.σ[1], sigma_candidate))
-    else
-        set_relaxation(rnlp, sigma_candidate)
-    end
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    # Here we assume the barrier update handles whether we throw out the filter.
+    old_sigma = get_relaxation(rnlp)
+    rows = (length(ipm.c)-length(old_sigma)+1):length(ipm.c)
+    @views ipm.c[rows] .+= ipm.cb.con_scale[rows] .* (old_sigma .- sigma)
+    set_relaxation(rnlp, sigma)
     return nothing
 end
 
 function update_sigma!(
-    relax::RolloffRelaxationUpdate{T},
+    relax::Union{ProportionalRelaxationUpdate{T},RolloffRelaxationUpdate{T}},
     rnlp::AbstractMPCCRelaxation{T},
     solver::RelaxationSolver{T},
 ) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    sigma_candidate = sigma_from_mu(solver, relax, solver.ipm.mu)
+    sigma = sigma_from_mu(relax, solver.ipm.mu)
     if relax.monotone
-        set_relaxation(rnlp, min(solver.rnlp.σ[1], sigma_candidate))
-    else
-        set_relaxation(rnlp, sigma_candidate)
+        sigma = min(get_relaxation(rnlp)[1], sigma)
     end
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    # Here we assume the barrier update handles whether we throw out the filter.
+    # The barrier update decides whether to reset the filter.
+    set_solver_relaxation!(rnlp, solver, sigma)
     return nothing
 end
 
@@ -88,7 +66,6 @@ function update_sigma!(
     )
     inf_pr = ipm.inf_pr
     sigma = get_relaxation(rnlp)[1]
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
     accuracy = get_accuracy(relax, sigma)
     while (sigma > max(relax.sigma_min, ipm.opt.tol/10)) &&
         (max(inf_pr, ipm.inf_du, inf_compl_mu) <= accuracy)
@@ -99,13 +76,11 @@ function update_sigma!(
             relax.sigma_superlinear_decrease_power,
             ipm.opt.tol,
         )
+        set_solver_relaxation!(rnlp, solver, sigma_new)
         sigma = sigma_new
         accuracy = get_accuracy(relax, sigma)
         ipm.mu = accuracy # This is a hack but seems to work?
-        @views begin
-            inf_relaxed_cc =
-                mapreduce((c)->abs(c-sigma_new), max, ipm.c[(end-ncc+1):end]; init = 0)
-        end
+        inf_relaxed_cc = norm(@view(ipm.c[(end-ncc+1):end]), Inf)
         inf_pr = max(inf_pr, inf_relaxed_cc)
         inf_compl_mu = MadNLP.get_inf_compl(
             ipm.x_lr,
@@ -120,8 +95,6 @@ function update_sigma!(
         empty!(ipm.filter)
         push!(ipm.filter, (ipm.theta_max, -Inf))
     end
-    set_relaxation(rnlp, sigma)
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
     return
 end
 
@@ -133,8 +106,6 @@ function update_sigma!(
     ipm = solver.ipm
     mpcc = solver.mpcc
     ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
     # Calculate mean primal complementarity
     cc_pr = @views dot(
         MadNLP.variable(ipm.x)[solver.ind_cc1] - MadNLP.variable(ipm.xl)[solver.ind_cc1],
@@ -155,9 +126,8 @@ function update_sigma!(
     xi = min_cc_pr/mean_cc
     gamma_sigma = max(relax.gamma_min, relax.gamma*min((1-relax.r)*((1-xi)/xi), 2)^3)
     # TODO(@anton) in principle we would like to not reduce this too much depending on how close we are to the KKT conds
-    set_relaxation(rnlp, max(gamma_sigma*mean_cc, relax.sigma_min, relax.mu_factor*ipm.mu))
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
+    sigma = max(gamma_sigma*mean_cc, relax.sigma_min, relax.mu_factor*ipm.mu)
+    set_solver_relaxation!(rnlp, solver, sigma)
     # Throw out the filter as the barrier problem has changed
     empty!(ipm.filter)
     push!(ipm.filter, (ipm.theta_max, -Inf))
@@ -197,11 +167,19 @@ function kkt_residual_norm(
     px .= .-f .+ zl .- zu .- ipm.jacl
     py .= .-c
     # `c` holds x₁x₂ - σ in the Scholtes rows: evaluate them at the trial relaxation instead.
-    @views py[(end-ncc+1):end] .-= rnlp.σ .- σ
+    rows = (length(py)-ncc+1):length(py)
+    @views py[rows] .-= ipm.cb.con_scale[rows] .* (rnlp.σ .- σ)
     pzl .= (ipm.xl_r .- ipm.x_lr) .* ipm.zl_r
     pzu .= (ipm.xu_r .- ipm.x_ur) .* ipm.zu_r
 
     return norm(MadNLP.full(ipm.p), Inf)
+end
+
+function set_pair_relaxation!(rnlp::ScholtesRelaxation, ipm, i, sigma)
+    row = length(ipm.c) - length(rnlp.σ) + i
+    ipm.c[row] += ipm.cb.con_scale[row] * (rnlp.σ[i] - sigma)
+    rnlp.σ[i] = sigma
+    return nothing
 end
 
 function update_sigma!(
@@ -222,7 +200,6 @@ function update_sigma!(
     MadNLP.variable(ipm.xl)[ind_cc1] .= @view(get_lvar(mpcc)[get_ind_cc1(mpcc)]) .- rnlp.δ1
     MadNLP.variable(ipm.xl)[ind_cc2] .= @view(get_lvar(mpcc)[get_ind_cc2(mpcc)]) .- rnlp.δ2
     updated = false
-    (@view ipm.c[(end-ncc+1):end]) .+= rnlp.σ
     for ii in 1:ncc
         cc1 = ind_cc1[ii]
         cc2 = ind_cc2[ii]
@@ -252,7 +229,8 @@ function update_sigma!(
 
         if nu1 < -ru || nu2 < -ru
             if min(relax.kappa*rnlp.σ[ii], rl) >= relax.sigma_min
-                rnlp.σ[ii] = max(min(relax.kappa*rnlp.σ[ii], rl), relax.sigma_min)
+                sigma = max(min(relax.kappa*rnlp.σ[ii], rl), relax.sigma_min)
+                set_pair_relaxation!(rnlp, ipm, ii, sigma)
                 rnlp.σopt[ii] = 0.0
                 updated = true
             end
@@ -288,124 +266,34 @@ function update_sigma!(
                 updated = true
             end
             if x1 >= 0 && x2 >= 0 && x1*x2 >= solver.ipm.opt.tol
-                rnlp.σ[ii] = max(relax.kappa*rnlp.σ[ii], relax.sigma_min)
+                sigma = max(relax.kappa*rnlp.σ[ii], relax.sigma_min)
+                set_pair_relaxation!(rnlp, ipm, ii, sigma)
                 updated = true
             end
         end
     end
-    (@view ipm.c[(end-ncc+1):end]) .-= rnlp.σ
     if updated
         empty!(ipm.filter)
         push!(ipm.filter, (ipm.theta_max, -Inf))
     end
 end
 
-function init_sigma!(
-    relax::ProportionalRelaxationUpdate{T},
-    rnlp::AbstractMPCCRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    set_relaxation(rnlp, sigma_from_mu(solver, relax, solver.ipm.mu))
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
+# LOQO uses mu until the interior primal point is available.
+initial_sigma(::LOQORelaxationUpdate, mu) = mu
+initial_sigma(relax::AbstractFixedRelaxationUpdate, mu) = sigma_from_mu(relax, mu)
+initial_sigma(relax::ScheduledRelaxationUpdate, mu) = relax.sigma_init
+
+function initial_sigma(relax::TwoSidedScholtesUpdate, mu)
+    return max(relax.sigma_mu_ratio * mu^relax.sigma_mu_exp, relax.sigma_min)
+end
+
+function init_sigma!(relax::AbstractRelaxationUpdate, rnlp, solver)
+    set_solver_relaxation!(rnlp, solver, initial_sigma(relax, solver.ipm.opt.barrier.mu_init))
     return nothing
 end
 
-function init_sigma!(
-    relax::RolloffRelaxationUpdate{T},
-    rnlp::AbstractMPCCRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    set_relaxation(rnlp, sigma_from_mu(solver, relax, solver.ipm.mu))
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    return nothing
-end
-
-function init_sigma!(
-    relax::LOQORelaxationUpdate{T},
-    rnlp::AbstractMPCCRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # Calculate mean primal complementarity
-    cc_pr = @views dot(
-        MadNLP.variable(ipm.x)[solver.ind_cc1] - MadNLP.variable(ipm.xl)[solver.ind_cc1],
-        MadNLP.variable(ipm.x)[solver.ind_cc2] - MadNLP.variable(ipm.xl)[solver.ind_cc2],
-    )
-    mean_cc = cc_pr/ncc
-    # Calculate minimum primal complementarity
-    min_cc_pr = @views mapreduce(
-        (x1, xl1, x2, x2l) -> (x1-xl1)*(x2-x2l),
-        min,
-        MadNLP.variable(ipm.x)[solver.ind_cc1],
-        MadNLP.variable(ipm.xl)[solver.ind_cc1],
-        MadNLP.variable(ipm.x)[solver.ind_cc2],
-        MadNLP.variable(ipm.xl)[solver.ind_cc2],
-        init = T(Inf),
-    )
-    # Calculate the factor to multiply the mean complementarity by.
-    xi = min_cc_pr/mean_cc
-    gamma_sigma = max(relax.gamma_min, relax.gamma*min((1-relax.r)*((1-xi)/xi), 2)^3)
-    # TODO(@anton) in principle we would like to not reduce this too much depending on how close we are to the KKT conds
-    set_relaxation(rnlp, max(gamma_sigma*mean_cc, relax.sigma_min, relax.mu_factor*ipm.mu))
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    # Throw out the filter as the barrier problem has changed
-    empty!(ipm.filter)
-    push!(ipm.filter, (ipm.theta_max, -Inf))
-    return nothing
-end
-
-function init_sigma!(
-    relax::TwoSidedScholtesUpdate{T},
-    rnlp::ScholtesRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    sigma_candidate = relax.sigma_mu_ratio*(solver.ipm.mu^relax.sigma_mu_exp)
-    set_relaxation(rnlp, max(sigma_candidate, relax.sigma_min))
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    return nothing
-end
-
-function init_sigma!(
-    relax::ScheduledRelaxationUpdate{T},
-    rnlp::ScholtesRelaxation{T},
-    solver::RelaxationSolver{T},
-) where {T}
-    ipm = solver.ipm
-    mpcc = solver.mpcc
-    ncc = get_ncc(mpcc)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .+= get_relaxation(rnlp)
-    # calculate new sigma
-    set_relaxation(rnlp, relax.sigma_init)
-    # update c
-    (@view ipm.c[(end-ncc+1):end]) .-= get_relaxation(rnlp)
-    return nothing
+function init_sigma!(relax::LOQORelaxationUpdate, rnlp, solver)
+    return update_sigma!(relax, rnlp, solver)
 end
 
 # TODO(@anton) this is a hack. Refactor parameter updates entirely at some point
@@ -417,20 +305,16 @@ function sigma_from_mu(
     return get_relaxation(solver.rnlp)[1] # Assume all the same for now
 end
 
-function sigma_from_mu(
-    solver::RelaxationSolver{T},
-    relax::ProportionalRelaxationUpdate{T},
-    mu::T,
-) where {T}
+function sigma_from_mu(solver::RelaxationSolver, relax::AbstractFixedRelaxationUpdate, mu)
+    return sigma_from_mu(relax, mu)
+end
+
+function sigma_from_mu(relax::ProportionalRelaxationUpdate{T}, mu::T) where {T}
     sigma_candidate = relax.sigma_mu_ratio*(mu^relax.sigma_mu_exp)
     return max(sigma_candidate, relax.sigma_min)
 end
 
-function sigma_from_mu(
-    solver::RelaxationSolver{T},
-    relax::RolloffRelaxationUpdate{T},
-    mu::T,
-) where {T}
+function sigma_from_mu(relax::RolloffRelaxationUpdate{T}, mu::T) where {T}
     sigma_candidate =
         relax.rolloff_max*(
             mu^relax.rolloff_slope
