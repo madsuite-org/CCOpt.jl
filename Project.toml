@@ -1,6 +1,6 @@
 name = "CCOpt"
 uuid = "6689419a-93c1-455a-8ac6-77991ec4f86b"
-version = "0.1.1"
+version = "0.2.0"
 authors = ["Anton Edvinovich Pozharskiy <apozharski@gmail.com>", "François Pacaud  <francoispacaud8@gmail.com>", "Armin Nurkanović <armin.nurkanovic@imtek.uni-freiburg.de>"]
 
 [deps]
