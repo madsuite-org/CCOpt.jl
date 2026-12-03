@@ -61,6 +61,7 @@ inequality. The pairs are not adjacent in `x` so that index bookkeeping errors s
     s.t. w + p₁ = 2
          q₂² ≤ 1/2
          0 ≤ pᵢ ⟂ qᵢ ≥ 0,  i = 1, 2, 3
+         qᵢ ≤ 10, i = 1, 2, 3
 
 Solution `w = 1/2, p = (3/2, 0, 1), q = (0, 1/√2, 0)`, `f* = 1/2 + (1 - 1/√2)²`.
 Both constraints are active.
@@ -72,6 +73,7 @@ function multi_pair_constrained(T::Type)
     x0 = T[1, 1, 1, 1, 1, 1, 1]
     lvar = T[-Inf, 0, 0, 0, 0, 0, 0]
     uvar = fill(T(Inf), 7)
+    uvar[(end-2):end] .= 10
     lcon = T[2, -Inf]
     ucon = T[2, 0.5]
     nlp = ADNLPModels.ADNLPModel(f, x0, lvar, uvar, c, lcon, ucon)
@@ -122,7 +124,12 @@ Solution `x* = (1/2, 3/2, 0, 1/2)`, `f* = 0`.
 """
 function fixed_variable(T::Type)
     f(x) = (x[2] - 1 - x[1])^2 + x[3] + (x[4] - x[1])^2
-    nlp = ADNLPModels.ADNLPModel(f, T[0.5, 1, 1, 1], T[0.5, 0, 0, -Inf], T[0.5, Inf, Inf, Inf])
+    nlp = ADNLPModels.ADNLPModel(
+        f,
+        T[0.5, 1, 1, 1],
+        T[0.5, 0, 0, -Inf],
+        T[0.5, Inf, Inf, Inf],
+    )
     mpcc = MPCCModel(nlp, [2], [3])
     return TestProblem("fixed variable", mpcc, [T[0.5, 1.5, 0, 0.5]], T(0), false)
 end
