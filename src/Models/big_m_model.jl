@@ -232,6 +232,9 @@ function calculate_M_from_bounds!(bigm::BigMModel, M_max::T) where {T<:Real}
         u = get_uvar(lpcc)[get_ind_cc2(bigm.lpcc)[ii]]
         M = min(M_max, u-l)
         bigm.Mvals[4*ii] = -M
+        # We also have to update the lb of the M2 row.
+        # This is because M enters the RHS of:
+        #   -x₂ᵢ - M sᵢ ≥ -l₂ᵢ - M      (x₂ᵢ - l₂ᵢ ≤ M (1 - sᵢ))
         bigm.meta.lcon[ncon+ncc+ii] = -l - M
     end
 end
