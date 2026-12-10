@@ -7,7 +7,7 @@
 
   $(TYPEDFIELDS)
 """
-@kwdef struct PenaltyOptions{T<:Real} <: MadNLP.AbstractOptions
+@kwdef struct PenaltyOptions{T<:Real} <: MadCore.AbstractOptions
     """
     The penalty formulation to use. The `Ell1Relaxation` is the only non-experimental option.
     """
@@ -104,8 +104,8 @@
 
     # Output options
     output_file::String = ""
-    print_level::MadNLP.LogLevels = MadNLP.INFO
-    file_print_level::MadNLP.LogLevels = MadNLP.INFO
+    print_level::MadCore.LogLevels = MadCore.INFO
+    file_print_level::MadCore.LogLevels = MadCore.INFO
 end
 
 mutable struct PenaltySolver{
@@ -113,13 +113,13 @@ mutable struct PenaltySolver{
     VT,
     MPCC<:AbstractMPCCModel{T,VT},
     PNLP<:AbstractMPCCPenaltyModel{T,VT},
-    SOLVER<:MadNLP.MadNLPSolver{T,VT},
+    SOLVER<:MadNLPCore.MadNLPSolver{T,VT},
 }
     const mpcc::MPCC
     const pnlp::PNLP
     const ipm::SOLVER
     const cnt::CCOptCounters
-    const logger::MadNLP.MadNLPLogger
+    const logger::MadCore.MadNLPLogger
     const opts::PenaltyOptions{T}
 
     inf_pr_cc::T
@@ -147,7 +147,7 @@ function CCOptExecutionStats(solver::PenaltySolver)
         solver.ipm.opt,
         solver.opts,
         solver.ipm.status,
-        MadNLP.unpack_obj(solver.ipm.cb, solver.ipm.obj_val),
+        MadCore.unpack_obj(solver.ipm.cb, solver.ipm.obj_val),
         x,
         c,
         y,
@@ -175,9 +175,9 @@ function PenaltySolver(
     solver_opts = PenaltyOptions(),
     ipm_options...,
 ) where {T,VT}
-    start_time = time()
+    start_time = MadCore._now()
     pnlp = solver_opts.penalty(mpcc)
-    logger = MadNLP.MadNLPLogger(
+    logger = MadCore.MadNLPLogger(
         print_level = solver_opts.print_level,
         file_print_level = solver_opts.file_print_level,
         file = solver_opts.output_file == "" ? nothing :
@@ -187,13 +187,13 @@ function PenaltySolver(
     # their bounds the penalty term ρx₁x₂ becomes negative, which for large ρ creates
     # spurious stationary points and inaccurate MPCC multipliers.
     if haskey(ipm_options, :bound_relax_factor)
-        ipm_options[:bound_relax_factor] == zero(T) || MadNLP.@warn(
+        ipm_options[:bound_relax_factor] == zero(T) || MadCore.@warn(
             logger,
             "You have set a positive 'bound_relax_factor', this is probably a mistake! Allowing bound relaxation means complementarity variables are no longer strictly positive which can cause the algorithm to stall at non-physical, inaccurate solutions."
         )
-        ipm = MadNLP.MadNLPSolver(pnlp; ipm_options...)
+        ipm = MadNLPCore.MadNLPSolver(pnlp; ipm_options...)
     else
-        ipm = MadNLP.MadNLPSolver(pnlp; bound_relax_factor = zero(T), ipm_options...)
+        ipm = MadNLPCore.MadNLPSolver(pnlp; bound_relax_factor = zero(T), ipm_options...)
     end
     cnt = CCOptCounters(counters = ipm.cnt)
 
@@ -213,7 +213,7 @@ function PenaltySolver(
         ind_cc2,
         pr_comp_hist,
     )
-    cnt.init_time = time() - start_time
+    cnt.init_time = MadCore._now() - start_time
     return solver
 end
 include("utils.jl")

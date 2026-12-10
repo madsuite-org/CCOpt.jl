@@ -61,7 +61,7 @@ In addition, CCOpt supports complementarity problems formulated using
 
 ### Linear solvers
 
-CCOpt supports all the sparse linear solvers [wrapped inside MadNLP](https://madsuite.org/MadNLP.jl/dev/#Linear-solvers). We recommend using the HSL solvers for fastest performance.
+CCOpt is built on `MadCore` and `MadNLPCore`, and supports all the sparse linear solvers [wrapped inside MadNLP](https://madsuite.org/MadNLP.jl/dev/#Linear-solvers). Load `MadNLP` to use MUMPS as the default CPU linear solver, or load another backend package (such as `HSL`, `LDLFactorizations`, or `cuMadNLP`) and pass `linear_solver`. We recommend using the HSL solvers for fastest performance.
 
 ### External interfaces
 
