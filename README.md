@@ -43,6 +43,7 @@ CCOpt supports the modeler JuMP with the extension [MathOptComplements](https://
 using JuMP
 using MathOptComplements
 using NLPModelsJuMP
+using MadNLP
 using CCOpt
 
 model = Model()
@@ -67,8 +68,9 @@ The first is a relaxation method based on the Scholtes relaxation method, and th
 
 ### Relaxation method
 
-Once specified, you can solve the MPCC problem implemented in `mpcc` using the relaxation method as
+Once specified, you can solve the MPCC problem implemented in `mpcc` using the relaxation method (loading `MadNLP` for the default MUMPS linear solver, or passing a `linear_solver` option) as
 ```julia
+using MadNLP
 solver = CCOpt.RelaxationSolver(mpcc)
 stats = CCOpt.solve_homotopy!(solver)
 ```

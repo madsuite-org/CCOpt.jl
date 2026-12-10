@@ -237,7 +237,7 @@ struct RelaxationIterate{T,VT}
 
     y::VT
 
-    p::MadNLP.UnreducedKKTVector{T,VT}
+    p::MadCore.UnreducedKKTVector{T,VT}
 
     alpha_pr::T
     alpha_du::T
@@ -279,7 +279,7 @@ end
     T<:Real,
     RELAX<:AbstractRelaxationUpdate{T},
     EG<:AbstractEndgameStrategy{T},
-} <: MadNLP.AbstractOptions
+} <: MadCore.AbstractOptions
     """
     Type of relaxation to apply. The only non-experimental relaxation is the `ScholtesRelaxation`.
     """
@@ -395,16 +395,11 @@ end
 
     # Output options
     output_file::String = ""
-    print_level::MadNLP.LogLevels = MadNLP.INFO
-    file_print_level::MadNLP.LogLevels = MadNLP.INFO
+    print_level::MadCore.LogLevels = MadCore.INFO
+    file_print_level::MadCore.LogLevels = MadCore.INFO
 
     # Store Iterations
     iterates_fname::String = ""
-end
-
-@kwdef mutable struct RelaxationCounters
-    counters::MadNLP.MadNLPCounters
-    solver_time::Float64 = 0.0
 end
 
 # MadNLP-C algorithm
@@ -415,12 +410,12 @@ mutable struct RelaxationSolver{
     RNLP<:AbstractMPCCRelaxation{T,VT},
     RELAX<:AbstractRelaxationUpdate{T},
     EG<:AbstractEndgameStrategy{T},
-    SOLVER<:MadNLP.MadNLPSolver{T,VT},
+    SOLVER<:MadNLPCore.MadNLPSolver{T,VT},
 }
     const mpcc::MPCC
     const rnlp::RNLP
     const ipm::SOLVER
-    const logger::MadNLP.MadNLPLogger
+    const logger::MadCore.MadNLPLogger
     const iterate_logger::IterateLogger
     const opts::RelaxationOptions{T,RELAX,EG}
     const cnt::CCOptCounters
@@ -441,9 +436,9 @@ function RelaxationSolver(
     solver_opts = RelaxationOptions(),
     ipm_options...,
 ) where {T,VT}
-    start_time = time()
+    start_time = MadCore._now()
     rnlp = solver_opts.relaxation(mpcc)
-    logger = MadNLP.MadNLPLogger(
+    logger = MadCore.MadNLPLogger(
         print_level = solver_opts.print_level,
         file_print_level = solver_opts.file_print_level,
         file = solver_opts.output_file == "" ? nothing :
@@ -451,13 +446,13 @@ function RelaxationSolver(
     )
 
     if haskey(ipm_options, :bound_relax_factor)
-        ipm_options[:bound_relax_factor] == zero(T) || MadNLP.@warn(
+        ipm_options[:bound_relax_factor] == zero(T) || MadCore.@warn(
             logger,
             "You have set a positive 'bound_relax_factor', this is probably a mistake! Allowing bound relaxation means complementarity variables are no longer strictly positive which can cause the algorithm to stall at non-physical, inaccurate solutions."
         )
-        ipm = MadNLP.MadNLPSolver(rnlp; ipm_options...)
+        ipm = MadNLPCore.MadNLPSolver(rnlp; ipm_options...)
     else
-        ipm = MadNLP.MadNLPSolver(rnlp; bound_relax_factor = zero(T), ipm_options...)
+        ipm = MadNLPCore.MadNLPSolver(rnlp; bound_relax_factor = zero(T), ipm_options...)
     end
     cnt = CCOptCounters(counters = ipm.cnt)
     sigma = initial_sigma(solver_opts.relaxation_update, ipm.opt.barrier.mu_init)
@@ -504,7 +499,7 @@ function RelaxationSolver(
         x,
         b,
     )
-    cnt.init_time = time() - start_time
+    cnt.init_time = MadCore._now() - start_time
     return solver
 end
 

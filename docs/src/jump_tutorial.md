@@ -7,6 +7,7 @@ In order to use `CCOpt` to solve complementarity problems modelled in [`JuMP`](h
 using JuMP
 using MathOptComplements
 using NLPModelsJuMP
+using MadNLP
 using CCOpt
 ```
 

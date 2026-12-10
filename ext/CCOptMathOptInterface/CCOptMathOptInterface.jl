@@ -11,7 +11,9 @@ module CCOptMathOptInterface
 
 using MathOptComplements
 using CCOpt
-using MadNLP
+import MadCore
+import MadNLPCore
+import SolverCore
 using NLPModels
 using MPCCModels
 using NLPModelsJuMP
@@ -45,7 +47,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     stats::Union{
         Nothing,
         CCOpt.CCOptExecutionStats{Float64, Vector{Float64}},
-        MadNLP.MadNLPExecutionStats{Float64, Vector{Float64}},
+        MadCore.MadNLPExecutionStats{Float64, Vector{Float64}},
     }
     silent::Bool
     function Optimizer()
@@ -183,8 +185,8 @@ function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
     end
     # Check if silent is activated
     if dest.silent
-        options[:print_level] = MadNLP.ERROR
-        relax_options[:print_level] = MadNLP.ERROR
+        options[:print_level] = MadCore.ERROR
+        relax_options[:print_level] = MadCore.ERROR
     end
 
     filtered_src = MOI.Utilities.ModelFilter(src) do item
@@ -202,7 +204,7 @@ function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
             "The model does not have any complementarity constraints. Switching to MadNLP."
         )
         dest.mpcc = MPCCModel(nlp, Int[], Int[])
-        dest.solver = MadNLP.MadNLPSolver(nlp; options...)
+        dest.solver = MadNLPCore.MadNLPSolver(nlp; options...)
         return index_map
     end
 
@@ -231,8 +233,8 @@ function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
 end
 
 function MOI.optimize!(model::Optimizer)
-    model.stats = if isa(model.solver, MadNLP.MadNLPSolver)
-        MadNLP.solve!(model.solver)
+    model.stats = if isa(model.solver, MadNLPCore.MadNLPSolver)
+        SolverCore.solve!(model.solver)
     else
         CCOpt.solve_homotopy!(model.solver)
     end
@@ -249,7 +251,7 @@ function MOI.get(optimizer::Optimizer, ::MOI.RawStatusString)
         return "Optimize not called"
     end
     # Both CCOptExecutionStats and MadNLPExecutionStats carry MadNLP's options.
-    return MadNLP.get_status_output(optimizer.stats.status, optimizer.stats.options)
+    return MadCore.get_status_output(optimizer.stats.status, optimizer.stats.options)
 end
 
 struct RawStatus <: MOI.AbstractModelAttribute
@@ -262,26 +264,26 @@ function MOI.get(optimizer::Optimizer, attr::RawStatus)
     return getfield(optimizer.stats, attr.name)
 end
 
-const TERMINATION_STATUS = Dict{MadNLP.Status, MOI.TerminationStatusCode}(
-    MadNLP.SOLVE_SUCCEEDED => MOI.LOCALLY_SOLVED,
-    MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL => MOI.ALMOST_LOCALLY_SOLVED,
-    MadNLP.SEARCH_DIRECTION_BECOMES_TOO_SMALL => MOI.SLOW_PROGRESS,
-    MadNLP.DIVERGING_ITERATES => MOI.INFEASIBLE_OR_UNBOUNDED,
-    MadNLP.INFEASIBLE_PROBLEM_DETECTED => MOI.LOCALLY_INFEASIBLE,
-    MadNLP.MAXIMUM_ITERATIONS_EXCEEDED => MOI.ITERATION_LIMIT,
-    MadNLP.MAXIMUM_WALLTIME_EXCEEDED => MOI.TIME_LIMIT,
-    MadNLP.INITIAL => MOI.OPTIMIZE_NOT_CALLED,
-    MadNLP.RESTORATION_FAILED => MOI.NUMERICAL_ERROR,
-    MadNLP.INVALID_NUMBER_DETECTED => MOI.INVALID_MODEL,
-    MadNLP.ERROR_IN_STEP_COMPUTATION => MOI.NUMERICAL_ERROR,
-    MadNLP.NOT_ENOUGH_DEGREES_OF_FREEDOM => MOI.INVALID_MODEL,
-    MadNLP.USER_REQUESTED_STOP => MOI.INTERRUPTED,
-    MadNLP.INTERNAL_ERROR => MOI.OTHER_ERROR,
-    MadNLP.INVALID_NUMBER_OBJECTIVE => MOI.INVALID_MODEL,
-    MadNLP.INVALID_NUMBER_GRADIENT => MOI.INVALID_MODEL,
-    MadNLP.INVALID_NUMBER_CONSTRAINTS => MOI.INVALID_MODEL,
-    MadNLP.INVALID_NUMBER_JACOBIAN => MOI.INVALID_MODEL,
-    MadNLP.INVALID_NUMBER_HESSIAN_LAGRANGIAN => MOI.INVALID_MODEL,
+const TERMINATION_STATUS = Dict{MadCore.Status, MOI.TerminationStatusCode}(
+    MadCore.SOLVE_SUCCEEDED => MOI.LOCALLY_SOLVED,
+    MadCore.SOLVED_TO_ACCEPTABLE_LEVEL => MOI.ALMOST_LOCALLY_SOLVED,
+    MadCore.SEARCH_DIRECTION_BECOMES_TOO_SMALL => MOI.SLOW_PROGRESS,
+    MadCore.DIVERGING_ITERATES => MOI.INFEASIBLE_OR_UNBOUNDED,
+    MadCore.INFEASIBLE_PROBLEM_DETECTED => MOI.LOCALLY_INFEASIBLE,
+    MadCore.MAXIMUM_ITERATIONS_EXCEEDED => MOI.ITERATION_LIMIT,
+    MadCore.MAXIMUM_WALLTIME_EXCEEDED => MOI.TIME_LIMIT,
+    MadCore.INITIAL => MOI.OPTIMIZE_NOT_CALLED,
+    MadCore.RESTORATION_FAILED => MOI.NUMERICAL_ERROR,
+    MadCore.INVALID_NUMBER_DETECTED => MOI.INVALID_MODEL,
+    MadCore.ERROR_IN_STEP_COMPUTATION => MOI.NUMERICAL_ERROR,
+    MadCore.NOT_ENOUGH_DEGREES_OF_FREEDOM => MOI.INVALID_MODEL,
+    MadCore.USER_REQUESTED_STOP => MOI.INTERRUPTED,
+    MadCore.INTERNAL_ERROR => MOI.OTHER_ERROR,
+    MadCore.INVALID_NUMBER_OBJECTIVE => MOI.INVALID_MODEL,
+    MadCore.INVALID_NUMBER_GRADIENT => MOI.INVALID_MODEL,
+    MadCore.INVALID_NUMBER_CONSTRAINTS => MOI.INVALID_MODEL,
+    MadCore.INVALID_NUMBER_JACOBIAN => MOI.INVALID_MODEL,
+    MadCore.INVALID_NUMBER_HESSIAN_LAGRANGIAN => MOI.INVALID_MODEL,
 )
 
 function MOI.get(optimizer::Optimizer, ::MOI.TerminationStatus)
@@ -393,12 +395,13 @@ function MOI.get(
     },
 }
     MOI.check_result_index_bounds(model, attr)
+    s = _dual_multiplier(model)
     if S <: MOI.GreaterThan{Float64}
-        return model.stats.multipliers_L[ci.value]
+        return s * model.stats.multipliers_L[ci.value]
     elseif S <: MOI.LessThan{Float64}
-        return -model.stats.multipliers_U[ci.value]
+        return -s * model.stats.multipliers_U[ci.value]
     else
-        return model.stats.multipliers_L[ci.value] - model.stats.multipliers_U[ci.value]
+        return s * (model.stats.multipliers_L[ci.value] - model.stats.multipliers_U[ci.value])
     end
 end
 
