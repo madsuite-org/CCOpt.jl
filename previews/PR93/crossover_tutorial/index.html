@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Crossover Tutorial · CCOpt.jl</title><meta name="title" content="Crossover Tutorial · CCOpt.jl"/><meta property="og:title" content="Crossover Tutorial · CCOpt.jl"/><meta property="twitter:title" content="Crossover Tutorial · CCOpt.jl"/><meta name="description" content="Documentation for CCOpt.jl."/><meta property="og:description" content="Documentation for CCOpt.jl."/><meta property="twitter:description" content="Documentation for CCOpt.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script><link href="../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">CCOpt.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../installation/">Installation</a></li><li><a class="tocitem" href="../options/">List of Options</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../casadi_tutorial/">CasADi Tutorial</a></li><li><a class="tocitem" href="../jump_tutorial/">JuMP Tutorial</a></li><li class="is-active"><a class="tocitem" href>Crossover Tutorial</a><ul class="internal"><li><a class="tocitem" href="#Tutorial"><span>Tutorial</span></a></li><li><a class="tocitem" href="#Alternative-LPCC-solvers"><span>Alternative LPCC solvers</span></a></li></ul></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Crossover Tutorial</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Crossover Tutorial</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/madsuite-org/CCOpt.jl/blob/master/docs/src/crossover_tutorial.md#" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Using-the-active-set-crossover-in-CCOpt"><a class="docs-heading-anchor" href="#Using-the-active-set-crossover-in-CCOpt">Using the active-set crossover in CCOpt</a><a id="Using-the-active-set-crossover-in-CCOpt-1"></a><a class="docs-heading-anchor-permalink" href="#Using-the-active-set-crossover-in-CCOpt" title="Permalink"></a></h1><p>The <em>crossover</em> solver in CCOpt implements the <a href="https://link.springer.com/article/10.1007/s10589-026-00832-x"><code>mpecopt</code> algorithm</a> which alternates in solving Branch NLPs (BNLPs) and Linear Programs with Complementarity Constraints (LPCCs). This functionality requires a nearly feasible starting point which is used to calculate a feasible initial branch.</p><h2 id="Tutorial"><a class="docs-heading-anchor" href="#Tutorial">Tutorial</a><a id="Tutorial-1"></a><a class="docs-heading-anchor-permalink" href="#Tutorial" title="Permalink"></a></h2><p>In this tutorial we will show how to use the active-set crossover to solve a large scale security-constrained optimal power flow problem. This problem comes from the <a href="https://github.com/madsuite-org/MPCCbenchmark.jl"><code>MPCCBenchmark</code></a> package, and we use <code>JuMP</code> for modelling and <a href="https://github.com/madsuite-org/ExaModels.jl"><code>ExaModels</code></a> for fast automatic differentiation.</p><pre><code class="language-julia hljs">using MPCCBenchmark, JuMP, ExaModels
+using MPCCModels
+using MadNLP
+using CCOpt
+
+model = MPCCBenchmark.load_model((&quot;case_ACTIVSg500&quot;, 10), MPCCBenchmark.SCOPFBenchmark(pwd()))
+model = MPCCBenchmark.reformulate_to_vertical!(JuMP.backend(model))
+ind_cc1, ind_cc2 = MPCCBenchmark.reformulate_to_standard_form!(model)
+ind_x1 = getfield.(ind_cc1, :value)
+ind_x2 = getfield.(ind_cc2, :value)
+
+nlp = ExaModel(model)
+mpcc = MPCCModel(nlp, ind_x1, ind_x2)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">MPCCModels.MPCCModel{Float64, Vector{Float64}, ExaModels.ExaModel{Float64, Vector{Float64}, Nothing, Tuple{ExaModels.Variable{Tuple{Int64}, Int64, Nothing, Int64}}, Tuple{}, Tuple{ExaModels.Objective{ExaModels.SIMDFunction{ExaModels.NullRef, ExaModels.Compressor{Tuple{}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, ExaModels.SegmentedItr{0, 1, Float64, Tuple{}, Vector{Tuple{}}, ExaModels.SIMDFunction{ExaModels.Null{Float64}, ExaModels.Compressor{Tuple{}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, ExaModels.Compressor{Tuple{}}, ExaModels.Compressor{Tuple{}}}}, ExaModels.Objective{ExaModels.SIMDFunction{ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataIndexed{ExaModels.DataSource, 6}, 2}, ExaModels.Node1{typeof(abs2), ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataIndexed{ExaModels.DataSource, 6}, 1}}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{Int64}}, Int64, Int64, Int64}, ExaModels.SegmentedItr{0, 0, Float64, Tuple{Int64, Float64}, Vector{Tuple{Int64, Float64}}, ExaModels.SIMDFunction{ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Node1{typeof(abs2), ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 1}}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{Int64}}, Int64, Int64, Int64}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{Int64}}}}, ExaModels.Objective{ExaModels.SIMDFunction{ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataIndexed{ExaModels.DataSource, 6}, 2}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataIndexed{ExaModels.DataSource, 6}, 1}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, ExaModels.SegmentedItr{0, 0, Float64, Tuple{Int64, Float64}, Vector{Tuple{Int64, Float64}}, ExaModels.SIMDFunction{ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 1}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{}}}}}, Tuple{ExaModels.ConstraintAugmentation{ExaModels.SIMDFunction{Pair{ExaModels.DataIndexed{ExaModels.DataSource, 11}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 1}, ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 5}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 3}}}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 4}}}}, ExaModels.Node1{typeof(cos), ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 6}, ExaModels.Node2{typeof(+), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 8}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 7}}}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 10}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 9}}}}}}}}}, ExaModels.Compressor{NTuple{4, Int64}}, ExaModels.Compressor{NTuple{10, Int64}}, Int64, Int64, Int64}, Vector{Tuple{Float64, Float64, Int64, Int64, Float64, Float64, Int64, Float64, Int64, Float64, Int64}}, Tuple{Int64}, Nothing, Int64}, ExaModels.ConstraintAugmentation{ExaModels.SIMDFunction{Pair{ExaModels.DataIndexed{ExaModels.DataSource, 11}, ExaModels.Node1{typeof(-), ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 1}, ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 5}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 3}}}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 4}}}}}, ExaModels.Node1{typeof(sin), ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 6}, ExaModels.Node2{typeof(+), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 8}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 7}}}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 10}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 9}}}}}}}}}, ExaModels.Compressor{NTuple{4, Int64}}, ExaModels.Compressor{NTuple{10, Int64}}, Int64, Int64, Int64}, Vector{Tuple{Float64, Float64, Int64, Int64, Float64, Float64, Int64, Float64, Int64, Float64, Int64}}, Tuple{Int64}, Nothing, Int64}, ExaModels.ConstraintAugmentation{ExaModels.SIMDFunction{Pair{ExaModels.DataIndexed{ExaModels.DataSource, 11}, ExaModels.Node1{typeof(-), ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 1}, ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Node2{typeof(*), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 5}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 3}}}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 4}}}}}, ExaModels.Node1{typeof(cos), ExaModels.Node2{typeof(+), ExaModels.DataIndexed{ExaModels.DataSource, 6}, ExaModels.Node2{typeof(+), ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 8}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 7}}}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 10}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 9}}}}}}}}}, ExaModels.Compressor{NTuple{4, Int64}}, ExaModels.Compressor{NTuple{10, Int64}}, Int64, Int64, Int64}, Vector{Tuple{Float64, Float64, Int64, Int64, Float64, Float64, Int64, Float64, Int64, Float64, Int64}}, Tuple{Int64}, Nothing, Int64}, ExaModels.ConstraintAugmentation{ExaModels.SIMDFunction{Pair{ExaModels.DataIndexed{ExaModels.DataSource, 3}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Node1{typeof(abs2), ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 1}}}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{Int64}}, Int64, Int64, Int64}, Vector{Tuple{Int64, Float64, Int64}}, Tuple{Int64}, Nothing, Int64}, ExaModels.ConstraintAugmentation{ExaModels.SIMDFunction{Pair{ExaModels.DataIndexed{ExaModels.DataSource, 3}, ExaModels.Node2{typeof(*), ExaModels.DataIndexed{ExaModels.DataSource, 2}, ExaModels.Var{ExaModels.DataIndexed{ExaModels.DataSource, 1}}}}, ExaModels.Compressor{Tuple{Int64}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, Vector{Tuple{Int64, Float64, Int64}}, Tuple{Int64}, Nothing, Int64}, ExaModels.Constraint{ExaModels.SIMDFunction{ExaModels.Null{Nothing}, ExaModels.Compressor{Tuple{}}, ExaModels.Compressor{Tuple{}}, Int64, Int64, Int64}, UnitRange{Int64}, Int64, Tuple{Int64}, Nothing}}, Nothing, @NamedTuple{}, Tuple{}, Nothing, Nothing, Nothing}, NLPModels.NLPModelMeta{Float64, Vector{Float64}}}(An ExaModel{Float64, Vector{Float64}, ...}
+
+  Problem name: Generic
+   All variables: ████████████████████ 42960  All constraints: ████████████████████ 53733 
+            free: ████⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 6630              free: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           lower: ██⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 3330             lower: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           upper: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                upper: █████⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 13114 
+         low/upp: ████████████████⋅⋅⋅⋅ 32989          low/upp: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           fixed: █⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 11               fixed: ████████████████⋅⋅⋅⋅ 40619 
+          infeas: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0               infeas: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+            nnzh: ( 99.94% sparsity)   577196          linear: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+                                                    nonlinear: ████████████████████ 53733 
+                                                         nnzj: ( 99.99% sparsity)   325694
+                                                     lin_nnzj: (------% sparsity)         
+                                                     nln_nnzj: ( 99.99% sparsity)   325694
+
+,   Problem name: Generic
+   All variables: ████████████████████ 42960  All constraints: ████████████████████ 53733 
+            free: ████⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 6630              free: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           lower: ██⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 3330             lower: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           upper: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                upper: █████⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 13114 
+         low/upp: ████████████████⋅⋅⋅⋅ 32989          low/upp: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           fixed: █⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 11               fixed: ████████████████⋅⋅⋅⋅ 40619 
+          infeas: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0               infeas: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+            nnzh: ( 99.94% sparsity)   577196          linear: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+                                                    nonlinear: ████████████████████ 53733 
+                                                         nnzj: ( 99.99% sparsity)   325694
+                                                     lin_nnzj: (------% sparsity)         
+                                                     nln_nnzj: ( 99.99% sparsity)   325694
+
+, [0.0, 6.66243e-319, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0  …  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 6.66875e-319, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0  …  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0, 134401, 0, 0, 0, 0, 0, 0, 0, 0  …  0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 133825, 0, 0, 0, 0, 0, 0, 0, 0  …  0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1.3528e-320, 1.6941e-319, 6.18640913212706e-310, 6.18640913212706e-310, 0.0, 0.0, 0.0, 4.07e-320, 4.0706e-320, 1.0  …  0.0, 1.374e-320, 1.0, 1.3745e-320, -1.0, 6.6916e-320, 45.76987611451496, 0.0, 4.1057e-320, 4.0914e-320], [NaN, 0.0, 1.396151737735937e-309, 0.0, 2.124003295e-314, 0.0, 0.0, 1.5067e-319, 1.35807730622e-312, 1.39115924132154e-309  …  1.8226247210619645e185, 2.258953061103899e-306, 3.288880282055513e178, 2.876310477635602e161, 7.52736813080498e252, 3.680659152177715e180, 1.354411469516343e-306, 1.0535270185168022e34, 9.527134648930121e179, 6.152963706544372e223],   Counters:
+             obj: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                 grad: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                 cons: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+        cons_lin: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0             cons_nln: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                 jcon: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           jgrad: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                  jac: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0              jac_lin: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+         jac_nln: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                jprod: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0            jprod_lin: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+       jprod_nln: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0               jtprod: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0           jtprod_lin: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+      jtprod_nln: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                 hess: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0                hprod: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+           jhess: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0               jhprod: ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ 0     
+)</code></pre><p>First we solve the problem to a loose tolerance (<span>$1\times 10^{-3}$</span> in this case) to provide a good initial guess for the crossover.</p><pre><code class="language-julia hljs">relaxation_opts = CCOpt.RelaxationOptions(
+    ;
+    print_level=MadNLP.INFO,
+    relaxation=CCOpt.ScholtesRelaxation,
+    relaxation_update=CCOpt.RolloffRelaxationUpdate(sigma_min=1e-3),
+)
+solver = CCOpt.RelaxationSolver(
+    mpcc;
+    solver_opts=relaxation_opts,
+    print_level=MadNLP.INFO,
+    bound_relax_factor=0.0,
+    max_iter=3000,
+    tol=1e-3,
+)
+stats = CCOpt.solve_homotopy!(solver)
+nothing</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">This is <span class="sgr34">Mad</span><span class="sgr31">N</span><span class="sgr32">L</span><span class="sgr35">P</span> version v0.12.0, using CCOpt extension, running with MUMPS v5.9.1
+
+Number of nonzeros in constraint Jacobian............:   330134
+Number of nonzeros in Lagrangian Hessian.............:   579416
+
+Total number of variables............................:    42949
+                     variables with only lower bounds:     3330
+                variables with lower and upper bounds:    32989
+                     variables with only upper bounds:        0
+Total number of equality constraints.................:    40619
+Total number of inequality constraints...............:    15334
+        inequality constraints with only lower bounds:        0
+   inequality constraints with lower and upper bounds:        0
+        inequality constraints with only upper bounds:    15334
+
+iter    objective    inf_pr  inf_rnlp   inf_du inf_comp lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls lg(σ)   inf_cc
+   0  7.2552242e+00 8.83e+00 8.83e+00 1.04e+00 2.23e+02  -1.0 0.00e+00    -  0.00e+00 0.00e+00   0  -0.0  6.16e-02
+   1  7.2960749e+00 8.45e+00 8.45e+00 4.96e+00 2.22e+02  -1.0 7.38e+00    -  7.11e-03 4.28e-02h  1  -0.0  8.48e-02
+   2  7.3435940e+00 7.97e+00 7.97e+00 4.63e+00 2.17e+02  -1.0 6.96e+00    -  1.94e-02 5.72e-02h  1  -0.0  1.15e-01
+   3  7.4214551e+00 7.25e+00 7.25e+00 5.32e+00 2.05e+02  -1.0 9.86e+00    -  5.57e-02 8.99e-02h  1  -0.0  1.66e-01
+   4  7.5997554e+00 5.73e+00 5.73e+00 7.19e+00 1.78e+02  -1.0 1.52e+01    -  1.33e-01 2.10e-01h  1  -0.0  2.97e-01
+   5  7.8499188e+00 3.82e+00 3.82e+00 5.51e+00 1.25e+02  -1.0 2.00e+01    -  2.99e-01 3.33e-01h  1  -0.0  4.22e-01
+   6  8.1622882e+00 3.58e+00 3.58e+00 5.18e+00 4.76e+01  -1.0 2.20e+01    -  6.65e-01 5.63e-01h  1  -0.0  1.39e+00
+   7  8.2086772e+00 2.50e+00 2.50e+00 1.54e+01 2.49e+01  -1.0 1.65e+01    -  5.01e-01 3.39e-01h  1  -0.0  1.23e+00
+   8  8.2746677e+00 1.43e+00 1.43e+00 1.16e+01 1.22e+01  -1.0 1.00e+01    -  5.28e-01 4.68e-01h  1  -0.0  1.09e+00
+   9  8.3203355e+00 9.30e-01 6.47e-01 6.78e+01 6.07e+00  -1.0 7.42e+00    -  5.06e-01 9.61e-01h  1  -0.0  9.30e-01
+iter    objective    inf_pr  inf_rnlp   inf_du inf_comp lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls lg(σ)   inf_cc
+  10  8.3544847e+00 9.20e-01 3.88e-01 3.36e+02 3.23e+00  -1.0 7.22e+00    -  4.75e-01 5.59e-01h  1  -0.0  9.20e-01
+  11  8.3746887e+00 9.17e-01 2.81e-01 2.95e+03 1.02e+00  -1.0 8.57e+00    -  7.13e-01 2.87e-01h  1  -0.0  9.17e-01
+  12  8.4130102e+00 8.72e-01 1.20e-01 5.83e+03 6.77e-01  -1.0 2.90e+01    -  3.71e-01 1.00e+00h  1  -0.0  8.72e-01
+  13  8.4123612e+00 9.24e-01 8.62e-03 1.51e+04 2.51e-01  -1.0 3.98e+01    -  7.39e-01 1.00e+00h  1  -0.0  9.24e-01
+  14  8.4155228e+00 9.26e-01 1.01e-02 1.21e+03 1.64e-01  -1.0 9.46e+01    -  9.20e-01 1.00e+00h  1  -0.0  9.26e-01
+  15  8.4154062e+00 9.26e-01 1.12e-02 4.42e+00 1.29e-01  -1.0 6.34e+01    -  1.00e+00 1.00e+00h  1  -0.0  9.26e-01
+  16  8.4154084e+00 9.26e-01 2.08e-04 5.61e-02 1.01e-01  -1.0 1.08e+01    -  1.00e+00 1.00e+00h  1  -0.0  9.26e-01
+  17  8.3983524e+00 8.19e-01 3.23e-03 6.38e+03 2.53e-02  -2.5 2.48e+01    -  9.04e-01 1.00e+00h  1  -0.1  8.19e-01
+  18  8.1539553e+00 8.16e-01 6.06e-01 3.92e+03 1.63e-02  -2.5 6.63e+00    -  3.85e-01 1.00e+00h  1  -0.1  8.16e-01
+  19  8.0249490e+00 8.14e-01 1.24e-01 8.54e+02 6.14e-03  -2.5 1.39e+00    -  7.82e-01 1.00e+00h  1  -0.1  8.14e-01
+iter    objective    inf_pr  inf_rnlp   inf_du inf_comp lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls lg(σ)   inf_cc
+  20  7.8933597e+00 8.14e-01 1.18e-01 5.68e-04 5.44e-03  -2.5 1.85e+00    -  1.00e+00 1.00e+00h  1  -0.1  8.14e-01
+  21  7.8523166e+00 8.14e-01 1.90e-02 2.33e-04 2.89e-03  -2.5 7.50e-01    -  1.00e+00 1.00e+00h  1  -0.1  8.14e-01
+  22  7.6922982e+00 3.63e-01 3.94e-01 1.76e+02 1.57e-03  -3.8 1.93e+02    -  5.02e-01 5.98e-01h  1  -1.7  3.63e-01
+  23  7.6422031e+00 2.62e-01 2.66e-01 7.73e+00 1.08e-03  -3.8 7.80e+01    -  4.48e-01 3.27e-01h  1  -1.7  2.62e-01
+  24  7.5886437e+00 3.20e-01 3.20e-01 2.87e+01 7.33e-04  -3.8 5.25e+01    -  3.62e-01 4.10e-01h  1  -1.7  1.77e-01
+  25  7.5208592e+00 1.09e+00 1.09e+00 2.01e+01 4.55e-04  -3.8 3.10e+01    -  5.16e-01 5.37e-01h  1  -1.7  9.82e-02
+  26  7.4992111e+00 4.59e-01 4.59e-01 1.45e+01 2.62e-04  -3.8 2.15e+00  -4.0 7.83e-01 6.44e-01h  1  -1.7  4.87e-02
+  27  7.4997237e+00 3.96e-01 3.96e-01 3.58e+01 3.15e-04  -3.8 4.88e-01  -2.7 8.29e-01 1.37e-01h  1  -1.7  4.50e-02
+  28  7.5002185e+00 3.81e-01 3.81e-01 3.91e+01 1.02e-03  -3.8 1.28e+00  -2.2 8.28e-01 3.67e-02h  1  -1.7  4.41e-02
+  29  7.5020175e+00 2.71e-01 2.71e-01 2.78e+01 7.71e-04  -3.8 8.78e+00  -2.7 4.69e-01 2.92e-01h  1  -1.7  3.78e-02
+iter    objective    inf_pr  inf_rnlp   inf_du inf_comp lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls lg(σ)   inf_cc
+  30  7.5062893e+00 1.68e-01 1.68e-01 1.75e+01 4.55e-04  -3.8 6.24e+00  -2.3 7.75e-01 3.80e-01h  1  -1.7  3.18e-02
+  31  7.4984030e+00 1.54e-01 1.54e-01 1.60e+01 4.05e-04  -3.8 4.55e+00  -2.8 1.59e-01 8.32e-02h  1  -1.7  3.10e-02
+  32  7.4995023e+00 7.81e-02 7.81e-02 7.33e+00 1.49e-03  -3.8 3.55e+00  -3.3 1.00e+00 5.46e-01h  1  -1.7  2.60e-02
+  33  7.4795269e+00 5.02e-01 5.02e-01 5.52e+00 1.13e-03  -3.8 1.13e+01    -  2.70e-01 2.48e-01h  1  -1.7  2.49e-02
+  34  7.4807391e+00 1.75e-01 1.75e-01 2.10e+00 3.00e-03  -3.8 1.51e+00    -  8.98e-01 7.55e-01h  1  -1.7  2.25e-02
+  35  7.4739905e+00 1.01e-01 1.01e-01 1.21e+00 1.41e-03  -3.8 3.31e+00    -  6.42e-01 5.28e-01h  1  -1.7  2.19e-02
+  36  7.4704639e+00 3.93e-02 3.93e-02 6.88e-01 1.74e-04  -3.8 2.30e+00    -  1.00e+00 7.18e-01h  1  -1.7  2.16e-02
+  37  7.4702403e+00 2.15e-02 5.33e-03 5.29e-01 2.91e-04  -3.8 6.36e+00    -  1.00e+00 1.00e+00h  1  -1.7  2.15e-02
+  38  7.4701930e+00 2.15e-02 1.14e-03 3.65e-03 1.62e-04  -3.8 2.77e+00    -  1.00e+00 1.00e+00h  1  -1.7  2.15e-02
+  39  7.4701927e+00 2.15e-02 7.64e-06 1.99e-04 1.50e-04  -3.8 2.72e-01    -  1.00e+00 1.00e+00h  1  -1.7  2.15e-02
+iter    objective    inf_pr  inf_rnlp   inf_du inf_comp lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls lg(σ)   inf_cc
+  40  7.4669113e+00 1.07e-01 1.07e-01 1.96e+01 1.00e-04  -5.0 4.73e+00    -  3.56e-01 5.59e-01h  1  -3.0  1.17e-02
+  41  7.4671712e+00 1.74e-01 1.74e-01 7.52e+00 4.92e-05  -5.0 2.09e+00    -  6.38e-01 6.48e-01h  1  -3.0  5.77e-03
+  42  7.4681525e+00 1.67e-01 1.67e-01 4.52e-01 2.52e-05  -5.0 1.64e+00    -  7.50e-01 6.55e-01h  1  -3.0  3.06e-03
+  43  7.4677171e+00 1.65e-01 1.65e-01 1.69e-01 2.88e-05  -5.0 6.33e+00    -  7.88e-02 3.09e-02h  2  -3.0  3.00e-03
+  44  7.4693235e+00 4.51e-02 4.51e-02 1.24e+00 1.38e-05  -5.0 3.24e-01  -3.7 1.00e+00 7.53e-01h  1  -3.0  1.68e-03
+  45  7.4699923e+00 2.49e-03 2.49e-03 4.76e-03 1.34e-05  -5.0 1.66e-01  -3.3 1.00e+00 1.00e+00h  1  -3.0  1.06e-03
+  46  7.4696102e+00 1.29e-03 1.29e-03 7.29e-02 1.15e-05  -5.0 6.85e-02  -2.9 1.00e+00 5.49e-01h  1  -3.0  1.03e-03
+  47  7.4691708e+00 9.94e-04 2.33e-04 1.98e-04 9.59e-05  -5.0 6.65e-02  -3.4 1.00e+00 1.00e+00h  1  -3.0  9.94e-04
+
+Number of Iterations....: 47
+
+                                   (scaled)                 (unscaled)
+Objective...............:   7.4691707702669934e+00    7.4691707702669934e+00
+Dual infeasibility......:   1.9815108023598857e-04    1.9815108023598857e-04
+Constraint violation....:   2.3312208620396291e-04    9.9447987654529136e-04
+Complementarity.........:   9.5931674586694827e-05    9.5931674586694827e-05
+Primal Complementarity..:   9.9447987654529136e-04    9.9447987654529136e-04
+Overall NLP error.......:   9.9447987654529136e-04    9.9447987654529136e-04
+
+Number of objective function evaluations              = 50
+Number of objective gradient evaluations              = 48
+Number of constraint evaluations                      = 50
+Number of constraint Jacobian evaluations             = 48
+Number of Lagrangian Hessian evaluations              = 47
+Number of KKT factorizations                          = 65
+Number of KKT backsolves                              = 49
+
+Total wall secs in initialization                     =  4.445 s
+Total wall secs in linear solver                      =  4.005 s
+Total wall secs in NLP function evaluations           =  1.027 s
+Total wall secs in solver (w/o init./fun./lin. alg.)  =  0.466 s
+Total wall secs                                       =  9.943 s</code></pre><p>This yields us an estimate of the solution with a high complementarity residual:</p><pre><code class="language-julia hljs">println(&quot;MPCC relaxed solution complementarity residual: $(MPCCModels.comp_residual(mpcc, stats.solution))&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">MPCC relaxed solution complementarity residual: 0.02737011547009718</code></pre><p>Then we use the <code>CCOpt.crossover</code>function call with <code>CCOpt.RelaxationSolver</code> as the LPCC solver.</p><pre><code class="language-julia hljs">crossover_options = CCOpt.CrossoverOptions(
+    ;
+    lpcc_solver_opts=CCOpt.RelaxationOptions(print_level=MadNLP.ERROR),
+    lpcc_solver_kwargs=(print_level=MadNLP.ERROR,
+                        tol=1e-8,
+                        bound_relax_factor=0.0,
+                        bound_push=1e-4),
+    bnlp_solver_kwargs=(print_level=MadNLP.ERROR,),
+    stationarity_tol=1e-7,
+    s_stat_tol=1e-7
+)
+
+crossover_stats = CCOpt.crossover(mpcc, stats.solution, crossover_options);
+nothing</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">|I_00| = 2
+tr = 0.0001, ||dy|| = 20 ||d|| = 0.002261536684019844, df = 2.4654333348195223e-6, df/||g|| = 2.848762443242531e-6
+||Δx|| = 2.4315586144864816 Δf = 0.00028790157522085025
+|I_00| = 2
+tr = 0.0001, ||dy|| = 11 ||d|| = 0.0021757344136713367, df = 2.3342189248154455e-6, df/||g|| = 2.6971509310061454e-6
+||Δx|| = 0.24948048079082213 Δf = 4.2484898132855164e-6
+|I_00| = 2
+tr = 0.0001, ||dy|| = 9 ||d|| = 0.0018185810800622774, df = 1.5755857862842504e-6, df/||g|| = 1.8205630979753894e-6
+||Δx|| = 2.9528174675382615 Δf = 9.14612568703177e-6
+|I_00| = 2
+tr = 0.0001, ||dy|| = 1 ||d|| = 0.0021147019906615524, df = 2.334151004035334e-6, df/||g|| = 2.6970726822967116e-6
+||Δx|| = 0.3869557418321766 Δf = 3.2835759107285867e-6
+|I_00| = 2
+tr = 0.0001, ||dy|| = 0 ||d|| = 0.0021063369111796976, df = 2.3327817455509603e-6, df/||g|| = 2.695490608358946e-6
+tr = 1.0e-5, ||dy|| = 2 ||d|| = 0.00021489799246148078, df = 8.109456333116327e-7, df/||g|| = 9.370342264766543e-7
+Δf = -6.964825161048793e-9, bnlp didn&#39;t improve, shrinking tr = 1.0000000000000002e-6
+|I_00| = 2
+tr = 1.0000000000000002e-6, ||dy|| = 3 ||d|| = 2.8988944934360323e-5, df = 1.2810996707912636e-9, df/||g|| = 1.48028941737711e-9</code></pre><p>Because the complementarity branch selection is done explicitly this allows us to find the optimal solution up to machine precision with respect to the complementarity residual.</p><pre><code class="language-julia hljs">println(&quot;MPCC crossover status: $(CCOpt.CROSSOVER_STATUSES[crossover_stats.status])&quot;)
+println(&quot;MPCC crossover solution complementarity residual: $(MPCCModels.comp_residual(mpcc, crossover_stats.solution))&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">MPCC crossover status: B-Stationary point
+MPCC crossover solution complementarity residual: 0.0</code></pre><h2 id="Alternative-LPCC-solvers"><a class="docs-heading-anchor" href="#Alternative-LPCC-solvers">Alternative LPCC solvers</a><a id="Alternative-LPCC-solvers-1"></a><a class="docs-heading-anchor-permalink" href="#Alternative-LPCC-solvers" title="Permalink"></a></h2><p>CCOpt provides additional functionality to use either the <code>HiGHS</code> or <code>gurobi</code> mixed integer linear solvers to solve the LPCC sub-problems. These are provided in the <code>CCOptHiGHS</code> and <code>CCOptGurobi</code> extensions and are enabled whenever the user imports the corresponding packages into their environment, e.g.</p><pre><code class="language-julia hljs">using HiGHS
+using Gurobi</code></pre><p>When these are used, the LPCC is reformulated using the so called <em>big-M</em> reformulation with a default <span>$M=1000$</span>. Performance of both mixed integer linear programming solvers can depend somewhat strongly on the value if <span>$M$</span>, so care should be taken when selecting this parameter.</p><p>These methods can often be faster in the cases of small to medium (<span>$n\le 1000$</span> and <span>$n_{cc}\le 100$</span>) problems. However, in cases of huge problems such as the SC-OPF benchmark suite, the mixed-integer approaches to solving LPCCs begin to become unnacceptably slow.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../jump_tutorial/">« JuMP Tutorial</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 11:08">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
