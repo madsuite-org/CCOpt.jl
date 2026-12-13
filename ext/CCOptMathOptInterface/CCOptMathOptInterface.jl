@@ -12,7 +12,6 @@ module CCOptMathOptInterface
 using MathOptComplements
 using CCOpt
 using MadNLP
-using NLPModels
 using MPCCModels
 using NLPModelsJuMP
 
@@ -23,25 +22,15 @@ function __init__()
     return
 end
 
-# N.B.: required to have ModelFilter working with MOI.Utilities.get_bounds
-function MOI.is_valid(model::MOI.Utilities.ModelFilter, index::MOI.Index)
-    return MOI.is_valid(model.inner, index)::Bool
-end
-
-const _SETS = Union{
-    MOI.GreaterThan{Float64},
-    MOI.LessThan{Float64},
-    MOI.EqualTo{Float64},
-    MOI.Interval{Float64},
-}
-
 const _CC_SETS = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}
 
 mutable struct Optimizer <: MOI.AbstractOptimizer
     options::Dict{String, Any}
-    solver
-    nlp::Union{Nothing, NLPModels.AbstractNLPModel}
-    mpcc::Union{Nothing, MPCCModel}
+    ad_backend::NLPModelsJuMP.LinAD
+    model::MOI.ModelLike
+    data::Union{Nothing, NLPModelsJuMP.NLPModelData}
+    ind_cc1::Vector{Int}
+    ind_cc2::Vector{Int}
     stats::Union{
         Nothing,
         CCOpt.CCOptExecutionStats{Float64, Vector{Float64}},
@@ -49,20 +38,33 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     }
     silent::Bool
     function Optimizer()
-        return new(Dict{String, Any}(), nothing, nothing, nothing, nothing, false)
+        ad = NLPModelsJuMP.LinAD(MOI.Nonlinear.SparseReverseMode())
+        return new(
+            Dict{String, Any}(),
+            ad,
+            MOI.Nonlinear.model(ad),
+            nothing,
+            Int[],
+            Int[],
+            nothing,
+            false,
+        )
     end
 end
 
 MOI.get(::Optimizer, ::MOI.SolverName) = "CCOpt"
 
 function MOI.is_empty(optimizer::Optimizer)
-    return isnothing(optimizer.solver) && isnothing(optimizer.mpcc)
+    return isnothing(optimizer.data) && MOI.is_empty(optimizer.model)
 end
 
 function MOI.empty!(optimizer::Optimizer)
-    optimizer.solver = nothing
-    optimizer.mpcc = nothing
-    optimizer.nlp = nothing
+    if !MOI.is_empty(optimizer.model)
+        optimizer.model = MOI.Nonlinear.model(optimizer.ad_backend)
+    end
+    optimizer.data = nothing
+    empty!(optimizer.ind_cc1)
+    empty!(optimizer.ind_cc2)
     optimizer.stats = nothing
     return
 end
@@ -96,23 +98,38 @@ MOI.get(optimizer::Optimizer, ::MOI.Silent) = optimizer.silent
 ### MOI.AbstractModelAttribute
 ###
 
-function MOI.supports(
-    ::Optimizer,
-    ::Union{
-        MOI.ObjectiveSense,
-        MOI.ObjectiveFunction{
-            <:Union{
-                MOI.VariableIndex,
-                MOI.ScalarAffineFunction{Float64},
-                MOI.ScalarQuadraticFunction{Float64},
-                MOI.ScalarNonlinearFunction,
-            },
-        },
-        MOI.NLPBlock,
-        MOI.UserDefinedFunction,
-    },
+function MOI.get(optimizer::Optimizer, attr::MOI.ListOfSupportedNonlinearOperators)
+    return MOI.get(optimizer.model.inner, attr)
+end
+
+function MOI.supports(optimizer::Optimizer, attr::MOI.AbstractModelAttribute)
+    return MOI.supports(optimizer.model, attr)
+end
+
+MOI.supports(::Optimizer, ::MOI.AutomaticDifferentiationBackend) = true
+
+function MOI.get(optimizer::Optimizer, ::MOI.AutomaticDifferentiationBackend)
+    return optimizer.ad_backend.inner
+end
+
+function MOI.set(
+    optimizer::Optimizer,
+    ::MOI.AutomaticDifferentiationBackend,
+    backend::MOI.Nonlinear.AbstractAutomaticDifferentiation,
 )
-    return true
+    ad = NLPModelsJuMP.LinAD(backend)
+    model = MOI.Nonlinear.model(ad)
+    if typeof(model) != typeof(optimizer.model)
+        if !MOI.is_empty(optimizer)
+            error(
+                "The automatic-differentiation backend must be set before " *
+                "adding model data.",
+            )
+        end
+        optimizer.model = model
+    end
+    optimizer.ad_backend = ad
+    return
 end
 
 ###
@@ -128,18 +145,11 @@ end
 ###
 
 function MOI.supports_constraint(
-    ::Optimizer,
-    ::Type{
-        <:Union{
-            MOI.VariableIndex,
-            MOI.ScalarAffineFunction{Float64},
-            MOI.ScalarQuadraticFunction{Float64},
-            MOI.ScalarNonlinearFunction,
-        },
-    },
-    ::Type{<:_SETS},
+    optimizer::Optimizer,
+    F::Type{<:MOI.AbstractFunction},
+    S::Type{<:MOI.AbstractSet},
 )
-    return true
+    return MOI.supports_constraint(optimizer.model, F, S)
 end
 
 # Support for complementarity constraint
@@ -152,27 +162,31 @@ function MOI.supports_constraint(
     return true
 end
 
-# NLPModelsJuMP maps every quadratic constraint to `ConstraintIndex(nlin)`, the number of
-# linear constraints parsed before it, so distinct quadratic constraints share an index and
-# their rows cannot be recovered. NLPModelsJuMP places the quadratic rows right after the
-# linear ones, in the order of `ListOfConstraintTypesPresent` and `ListOfConstraintIndices`:
-# renumber them `1, 2, …` in that same order (see `row`).
-function _renumber_quadratic_constraints!(index_map, model)
-    k = 0
-    for (F, S) in MOI.get(model, MOI.ListOfConstraintTypesPresent())
-        F <: MOI.ScalarQuadraticFunction || continue
-        for ci in MOI.get(model, MOI.ListOfConstraintIndices{F, S}())
-            k += 1
-            index_map[ci] = MOI.ConstraintIndex{F, S}(k)
-        end
+function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
+    MOI.empty!(dest)
+    filtered_src = MOI.Utilities.ModelFilter(src) do item
+        return item != (MOI.VectorOfVariables, _CC_SETS)
     end
+    data, index_map = NLPModelsJuMP.copy_nlp_model(dest.model, filtered_src)
+    indices = MOI.get(src, MOI.ListOfConstraintIndices{MOI.VectorOfVariables, _CC_SETS}())
+    for (i, ci) in enumerate(indices)
+        variables = MOI.get(src, MOI.ConstraintFunction(), ci).variables
+        n = length(variables) ÷ 2
+        for j in 1:n
+            push!(dest.ind_cc1, index_map[variables[j]].value)
+            push!(dest.ind_cc2, index_map[variables[n+j]].value)
+        end
+        index_map[ci] = typeof(ci)(i)
+    end
+    dest.data = data
     return index_map
 end
 
-function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
-    MOI.empty!(dest)
+function MOI.optimize!(dest::Optimizer)
+    dest.stats = nothing
+    nlp = NLPModelsJuMP.MathOptNLPModel(dest.data, dest.ad_backend)
     options =
-        Dict{Symbol, Any}(Symbol(key) => dest.options[key] for key in keys(dest.options))
+        Dict{Symbol, Any}(Symbol(key) => value for (key, value) in dest.options)
     # Parse options for homotopy
     relax_options = Dict{Symbol, Any}()
     for key in keys(options)
@@ -187,54 +201,20 @@ function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
         relax_options[:print_level] = MadNLP.ERROR
     end
 
-    filtered_src = MOI.Utilities.ModelFilter(src) do item
-        return item != (MOI.VectorOfVariables, _CC_SETS)
+    if !nlp.meta.hess_available
+        get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
     end
-    # Use filtered_src to build NLPModels
-    nlp, index_map = NLPModelsJuMP.nlp_model(filtered_src)
-    _renumber_quadratic_constraints!(index_map, filtered_src)
-    dest.nlp = nlp
-
-    cc_cons = MOI.get(src, MOI.ListOfConstraintIndices{MOI.VectorOfVariables, _CC_SETS}())
-    # If no complementarity constraint is detected, we fallback to MadNLP
-    if isempty(cc_cons)
-        @warn(
-            "The model does not have any complementarity constraints. Switching to MadNLP."
-        )
-        dest.mpcc = MPCCModel(nlp, Int[], Int[])
-        dest.solver = MadNLP.MadNLPSolver(nlp; options...)
-        return index_map
-    end
-
-    ind_cc1, ind_cc2 = MOI.VariableIndex[], MOI.VariableIndex[]
-    for cidx in cc_cons
-        fun = MOI.get(src, MOI.ConstraintFunction(), cidx)
-        set = MOI.get(src, MOI.ConstraintSet(), cidx)
-        n_comp = div(set.dimension, 2)
-        for cc in 1:n_comp
-            push!(ind_cc1, fun.variables[cc])
-            push!(ind_cc2, fun.variables[cc+n_comp])
-        end
-    end
-
-    ind_x1 = getfield.(ind_cc1, :value)
-    ind_x2 = getfield.(ind_cc2, :value)
-
-    dest.mpcc = MPCCModel(nlp, ind_x1, ind_x2)
-    dest.solver = CCOpt.RelaxationSolver(
-        dest.mpcc;
-        solver_opts=CCOpt.RelaxationOptions(; relax_options...),
-        options...,
-    )
-
-    return index_map
-end
-
-function MOI.optimize!(model::Optimizer)
-    model.stats = if isa(model.solver, MadNLP.MadNLPSolver)
-        MadNLP.solve!(model.solver)
+    if isempty(dest.ind_cc1)
+        @warn "The model does not have any complementarity constraints. Switching to MadNLP."
+        dest.stats = MadNLP.solve!(MadNLP.MadNLPSolver(nlp; options...))
     else
-        CCOpt.solve_homotopy!(model.solver)
+        mpcc = MPCCModel(nlp, dest.ind_cc1, dest.ind_cc2)
+        solver = CCOpt.RelaxationSolver(
+            mpcc;
+            solver_opts = CCOpt.RelaxationOptions(; relax_options...),
+            options...,
+        )
+        dest.stats = CCOpt.solve_homotopy!(solver)
     end
     return
 end
@@ -293,6 +273,9 @@ end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveValue)
     MOI.check_result_index_bounds(optimizer, attr)
+    if MOI.get(optimizer.model.inner, MOI.ObjectiveSense()) == MOI.MAX_SENSE
+        return -optimizer.stats.objective
+    end
     return optimizer.stats.objective
 end
 
@@ -331,53 +314,53 @@ function MOI.get(optimizer::Optimizer, attr::MOI.VariablePrimal, vi::MOI.Variabl
     return optimizer.stats.solution[vi.value]
 end
 
-MOI.get(optimizer::Optimizer, ::MOI.ResultCount) = 1
-
-### MOI.ConstraintPrimal
-#
-function row(
-    optimizer::Optimizer,
-    ci::MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64}},
-)
-    return ci.value + 1
-end
-
-function row(
-    optimizer::Optimizer,
-    ci::MOI.ConstraintIndex{MOI.ScalarQuadraticFunction{Float64}},
-)
-    # Quadratic constraints are renumbered 1, 2, … in `copy_to` and follow the linear rows.
-    return optimizer.nlp.meta.nlin + ci.value
-end
-
-function row(optimizer::Optimizer, ci::MOI.ConstraintIndex{MOI.ScalarNonlinearFunction})
-    nlp = optimizer.nlp
-    n_linquad = nlp.quadcon.nquad
-    offset = nlp.meta.nlin + nlp.quadcon.nquad
-    return ci.value + offset + 1
-end
-
-### MOI.ConstraintDual
-
-function _dual_multiplier(optimizer::Optimizer)
-    nlp = optimizer.nlp
-    return NLPModels.get_minimize(nlp) ? 1.0 : -1.0
+function MOI.get(optimizer::Optimizer, ::MOI.ResultCount)
+    return isnothing(optimizer.stats) ? 0 : 1
 end
 
 function MOI.get(
     optimizer::Optimizer,
     attr::MOI.ConstraintDual,
-    ci::MOI.ConstraintIndex{F, <:_SETS},
-) where {
-    F <: Union{
-        MOI.ScalarAffineFunction{Float64},
-        MOI.ScalarQuadraticFunction{Float64},
-        MOI.ScalarNonlinearFunction,
-    },
-}
+    ci::MOI.ConstraintIndex{<:Union{MOI.AbstractScalarFunction, MOI.VectorAffineFunction}},
+)
     MOI.check_result_index_bounds(optimizer, attr)
-    s = -_dual_multiplier(optimizer)
-    return s * optimizer.stats.multipliers[row(optimizer, ci)]
+    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.model, ci)]
+end
+
+function MOI.get(
+    optimizer::Optimizer,
+    attr::MOI.ConstraintPrimal,
+    ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
+)
+    MOI.check_result_index_bounds(optimizer, attr)
+    f = MOI.get(optimizer.model.inner, MOI.ConstraintFunction(), ci)
+    return MOI.get.(optimizer, MOI.VariablePrimal(attr.result_index), f.variables)
+end
+
+function MOI.get(
+    optimizer::Optimizer,
+    attr::MOI.LagrangeMultiplier,
+    ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
+)
+    MOI.check_result_index_bounds(optimizer, attr)
+    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.model, ci)]
+end
+
+function MOI.get(
+    optimizer::Optimizer,
+    attr::MOI.ConstraintDual,
+    ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
+)
+    λ = MOI.get(optimizer, MOI.LagrangeMultiplier(attr.result_index), ci)
+    set = MOI.get(optimizer.model.inner, MOI.ConstraintSet(), ci)
+    x = MOI.get(optimizer, MOI.ConstraintPrimal(attr.result_index), ci)
+    jacobian = zeros(length(set.jacobian_structure))
+    set.eval_jacobian(jacobian, x)
+    dual = zeros(length(x))
+    for ((row, col), value) in zip(set.jacobian_structure, jacobian)
+        dual[col] += λ[row] * value
+    end
+    return dual
 end
 
 function MOI.get(

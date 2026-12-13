@@ -29,6 +29,7 @@ Note that mixed complementarity constraints are automatically reformulated to st
 ```@example JuMP_tutorial
 MathOptComplements.Bridges.add_all_bridges(model)
 set_optimizer(model, CCOpt.Optimizer)
+set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.SymbolicMode())
 JuMP.optimize!(model)
 ```
 
