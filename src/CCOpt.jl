@@ -30,12 +30,16 @@ include("Solvers/crossover.jl")
     ccopt(model; verbose = 1, kwargs...)
 
 Solve the complementarity model built by the NLPModelsJuMP format and return
-`SolverCore.GenericExecutionStats`. Load NLPModelsJuMP and MathOptComplements
-and select this function as the `"solver"` of `NLPModelsJuMP.Optimizer`.
+`SolverCore.GenericExecutionStats`. This is the solver used by `CCOpt.Optimizer`.
 """
 function ccopt end
 
-# This type is needed by the MOI wrapper.
+"""
+    CCOpt.Optimizer
+
+The NLPModelsJuMP optimizer configured with `CCOpt.ccopt`. Use it as
+`Model(CCOpt.Optimizer)` in JuMP or `MOI.instantiate(CCOpt.Optimizer)` in MOI.
+"""
 global Optimizer
 
 end # module CCOpt

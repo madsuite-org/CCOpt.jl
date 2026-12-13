@@ -2,7 +2,7 @@ module TestMOI
 
 using Test
 import MathOptInterface as MOI
-using NLPModelsJuMP
+import SolverCore
 using MathOptComplements
 using CCOpt
 
@@ -82,7 +82,7 @@ function MOI.Nonlinear.model(::CountingAD)
 end
 
 function test_ad_backend()
-    opt = CCOpt.Optimizer()
+    opt = MOI.instantiate(CCOpt.Optimizer)
     attr = MOI.AutomaticDifferentiationBackend()
     @test MOI.supports(opt, attr)
     @test MOI.get(opt, attr) === MOI.Nonlinear.SparseReverseMode()
@@ -119,10 +119,11 @@ function test_ad_backend()
         @test backend.calls == 1
         @test !MOI.is_empty(opt)
         @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
-        MOI.set(opt, attr, MOI.Nonlinear.SparseReverseMode())
         @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 7.0 atol = 1e-6
         @test MOI.get(opt, MOI.VariablePrimal(), indices[x]) ≈ 2.0 atol = 1e-5
 
+        MOI.set(opt, attr, MOI.Nonlinear.SparseReverseMode())
+        @test MOI.get(opt, MOI.ResultCount()) == 0
         g = MOI.ScalarNonlinearFunction(:+, Any[f, 1.0])
         MOI.set(src, MOI.ObjectiveFunction{typeof(g)}(), g)
         indices, copied = MOI.optimize!(opt, src)
@@ -158,7 +159,7 @@ function test_vector_oracle()
     ci = MOI.add_constraint(src, MOI.VectorOfVariables([x]), oracle)
     MOI.set(src, MOI.ObjectiveFunction{typeof(x)}(), x)
     MOI.set(src, MOI.ObjectiveSense(), MOI.MAX_SENSE)
-    opt = CCOpt.Optimizer()
+    opt = MOI.instantiate(CCOpt.Optimizer)
     MOI.set(opt, MOI.Silent(), true)
     @test MOI.supports_constraint(opt, MOI.VectorOfVariables, typeof(oracle))
     for complementarity in (false, true)
@@ -207,8 +208,7 @@ function test_raw_status_string()
           [MOI.LOCALLY_SOLVED, MOI.ALMOST_LOCALLY_SOLVED]
     status = MOI.get(model, MOI.RawStatusString())
     @test status isa String
-    @test startswith(status, "Optimal Solution Found") ||
-          startswith(status, "Solved To Acceptable Level")
+    @test status in (SolverCore.STATUSES[:first_order], SolverCore.STATUSES[:acceptable])
     return
 end
 
@@ -288,7 +288,7 @@ function test_infeasible_dual_status()
     status = MOI.get(model, MOI.TerminationStatus())
     @test status == MOI.LOCALLY_INFEASIBLE
     if status == MOI.LOCALLY_INFEASIBLE
-        @test MOI.get(model, MOI.DualStatus()) == MOI.INFEASIBLE_POINT
+        @test MOI.get(model, MOI.DualStatus()) == MOI.UNKNOWN_RESULT_STATUS
     end
     return
 end

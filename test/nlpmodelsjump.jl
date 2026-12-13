@@ -3,9 +3,16 @@ module TestNLPModelsJuMP
 using Test
 import CCOpt
 import JuMP
+import MathOptInterface as MOI
+
+@testset "CCOpt optimizer factory" begin
+    @test CCOpt.Optimizer isa MOI.OptimizerWithAttributes
+    opt = MOI.instantiate(CCOpt.Optimizer)
+    @test MOI.get(opt, MOI.RawOptimizerAttribute("solver")) === CCOpt.ccopt
+end
+
 import MadNLP
 import MathOptComplements
-import MathOptInterface as MOI
 import NLPModels
 import NLPModelsJuMP
 
@@ -47,9 +54,7 @@ import NLPModelsJuMP
 end
 
 @testset "JuMP with the CCOpt solver" begin
-    model = JuMP.Model(
-        JuMP.optimizer_with_attributes(NLPModelsJuMP.Optimizer, "solver" => CCOpt.ccopt),
-    )
+    model = JuMP.Model(CCOpt.Optimizer)
     MathOptComplements.Bridges.add_all_bridges(model)
     JuMP.set_silent(model)
     x = JuMP.@variable(model, lower_bound = 0, start = 0.01)
@@ -67,9 +72,7 @@ end
 end
 
 @testset "Complementarity is relative to zero" begin
-    model = JuMP.Model(
-        JuMP.optimizer_with_attributes(NLPModelsJuMP.Optimizer, "solver" => CCOpt.ccopt),
-    )
+    model = JuMP.Model(CCOpt.Optimizer)
     MathOptComplements.Bridges.add_all_bridges(model)
     JuMP.set_silent(model)
     x = JuMP.@variable(model, lower_bound = 1, start = 1.1)

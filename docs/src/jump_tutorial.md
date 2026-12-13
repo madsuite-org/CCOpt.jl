@@ -6,7 +6,6 @@ In order to use `CCOpt` to solve complementarity problems modelled in [`JuMP`](h
 ```@example JuMP_tutorial
 using JuMP
 using MathOptComplements
-using NLPModelsJuMP
 using CCOpt
 ```
 
@@ -33,6 +32,7 @@ set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.Symbol
 JuMP.optimize!(model)
 ```
 
+`CCOpt.Optimizer` selects `CCOpt.ccopt` as the solver in NLPModelsJuMP.
 In order to solve the problem using CCOpt, add the required `MathOptComplements` bridges, set the optimizer and call `optimize!` as you are used to.
 
 To extract the solution you can use:
@@ -40,18 +40,4 @@ To extract the solution you can use:
 ```@example JuMP_tutorial
 println(solution_summary(model))
 println("z: $(value(z))")
-```
-
-## Using the NLPModelsJuMP optimizer
-
-Select `CCOpt.ccopt` as the solver and add the complementarity bridges. The
-optimizer uses CCOpt for complementarity problems and MadNLP for ordinary NLPs.
-
-```julia
-model = Model(optimizer_with_attributes(NLPModelsJuMP.Optimizer, "solver" => CCOpt.ccopt))
-MathOptComplements.Bridges.add_all_bridges(model)
-@variable(model, z[1:2] >= 0)
-@constraint(model, [z[1], z[2]] in MOI.Complements(2))
-@objective(model, Min, (z[1] - 0.2)^2 + (z[2] - 2)^2)
-optimize!(model)
 ```

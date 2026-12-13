@@ -9,7 +9,9 @@ DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MPCCModels = "cbaba3ef-cedb-4e5a-9903-71bbac24a74a"
 MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
+MathOptComplements = "3144fb79-1414-4d28-b1d1-63dadd798e24"
 NLPModels = "a4795742-8479-5a88-8948-cc11e1c8c1a6"
+NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
 SolverCore = "ff4d7338-4cf1-434d-91df-b86cb86fb843"
@@ -18,14 +20,12 @@ SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 [weakdeps]
 Gurobi = "2e9cd046-0924-5485-92f1-d5272153d98b"
 HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
-MathOptComplements = "3144fb79-1414-4d28-b1d1-63dadd798e24"
-NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
+MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 
 [extensions]
 CCOptGurobi = ["Gurobi"]
 CCOptHiGHS = ["HiGHS"]
-CCOptNLPModelsJuMP = ["MathOptComplements", "NLPModelsJuMP"]
-CCOptMathOptInterface = ["MathOptComplements", "NLPModelsJuMP"]
+CCOptMathOptInterface = "MathOptInterface"
 
 [compat]
 DataStructures = "0.18.22"
@@ -36,6 +36,7 @@ LinearAlgebra = "1.10"
 MPCCModels = "0.1.0"
 MadNLP = "0.10"
 MathOptComplements = "0.1"
+MathOptInterface = "1.56"
 NLPModels = "0.21.4"
 NLPModelsJuMP = "0.16"
 Printf = "1.10"
