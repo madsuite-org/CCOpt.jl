@@ -75,9 +75,7 @@ function MOI.Nonlinear.Evaluator(
     return MOI.Nonlinear.Evaluator(model, MOI.Nonlinear.SparseReverseMode(), variables)
 end
 
-struct OtherModelAD <: MOI.Nonlinear.AbstractAutomaticDifferentiation end
-
-function MOI.Nonlinear.model(::OtherModelAD)
+function MOI.Nonlinear.model(::CountingAD)
     return MOI.Nonlinear.ModelWithOracles(
         MOI.Nonlinear.ModelWithQuad(MOI.Nonlinear.Model()),
     )
@@ -91,6 +89,8 @@ function test_ad_backend()
     @test !MOI.supports(opt, MOI.NLPBlock())
     @test :sin in MOI.get(opt, MOI.ListOfSupportedNonlinearOperators())
     MOI.set(opt, MOI.Silent(), true)
+    @test MOI.is_empty(opt)
+    @test MOI.get(opt, MOI.ResultCount()) == 0
     for complementarity in (false, true)
         src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
         unused, x, y = MOI.add_variables(src, 3)
@@ -108,28 +108,30 @@ function test_ad_backend()
             set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
             ci = MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
         end
-        indices = MOI.copy_to(opt, src)
+        backend = CountingAD(0)
+        MOI.set(opt, attr, backend)
+        @test MOI.get(opt, attr) === backend
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
         if complementarity
             @test indices[ci] == typeof(ci)(1)
         end
+        @test backend.calls == 1
         @test !MOI.is_empty(opt)
-        @test MOI.get(opt, MOI.ResultCount()) == 0
-        @test_throws ErrorException MOI.set(opt, attr, OtherModelAD())
-        for _ in 1:2
-            backend = CountingAD(0)
-            MOI.set(opt, attr, backend)
-            @test MOI.get(opt, attr) === backend
-            MOI.optimize!(opt)
-            @test backend.calls == 1
-            @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
-            @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 7.0 atol = 1e-6
-            @test MOI.get(opt, MOI.VariablePrimal(), indices[x]) ≈ 2.0 atol = 1e-5
-        end
+        @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+        MOI.set(opt, attr, MOI.Nonlinear.SparseReverseMode())
+        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 7.0 atol = 1e-6
+        @test MOI.get(opt, MOI.VariablePrimal(), indices[x]) ≈ 2.0 atol = 1e-5
+
+        g = MOI.ScalarNonlinearFunction(:+, Any[f, 1.0])
+        MOI.set(src, MOI.ObjectiveFunction{typeof(g)}(), g)
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
+        @test backend.calls == 1
+        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 8.0 atol = 1e-6
     end
     MOI.empty!(opt)
     @test MOI.is_empty(opt)
-    MOI.set(opt, attr, OtherModelAD())
-    @test MOI.get(opt, attr) === OtherModelAD()
     src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
     evaluator = MOI.Nonlinear.Evaluator(
         MOI.Nonlinear.Model(),
@@ -137,7 +139,7 @@ function test_ad_backend()
         MOI.VariableIndex[],
     )
     MOI.set(src, MOI.NLPBlock(), MOI.NLPBlockData(MOI.NLPBoundsPair[], evaluator, false))
-    @test_throws MOI.UnsupportedAttribute{MOI.NLPBlock} MOI.copy_to(opt, src)
+    @test_throws MOI.UnsupportedAttribute{MOI.NLPBlock} MOI.optimize!(opt, src)
     return
 end
 
@@ -168,8 +170,8 @@ function test_vector_oracle()
             set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
             MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
         end
-        indices = MOI.copy_to(opt, src)
-        MOI.optimize!(opt)
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
         @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
         @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 2.0 atol = 1e-6
         @test MOI.get(opt, MOI.ConstraintPrimal(), indices[ci]) ≈ [2.0] atol = 1e-6

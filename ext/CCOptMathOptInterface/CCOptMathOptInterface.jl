@@ -28,9 +28,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     options::Dict{String, Any}
     ad_backend::NLPModelsJuMP.LinAD
     model::MOI.ModelLike
-    data::Union{Nothing, NLPModelsJuMP.NLPModelData}
-    ind_cc1::Vector{Int}
-    ind_cc2::Vector{Int}
+    result_model::Union{Nothing, MOI.ModelLike}
     stats::Union{
         Nothing,
         CCOpt.CCOptExecutionStats{Float64, Vector{Float64}},
@@ -44,8 +42,6 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
             ad,
             MOI.Nonlinear.model(ad),
             nothing,
-            Int[],
-            Int[],
             nothing,
             false,
         )
@@ -55,16 +51,14 @@ end
 MOI.get(::Optimizer, ::MOI.SolverName) = "CCOpt"
 
 function MOI.is_empty(optimizer::Optimizer)
-    return isnothing(optimizer.data) && MOI.is_empty(optimizer.model)
+    return isnothing(optimizer.stats)
 end
 
 function MOI.empty!(optimizer::Optimizer)
     if !MOI.is_empty(optimizer.model)
         optimizer.model = MOI.Nonlinear.model(optimizer.ad_backend)
     end
-    optimizer.data = nothing
-    empty!(optimizer.ind_cc1)
-    empty!(optimizer.ind_cc2)
+    optimizer.result_model = nothing
     optimizer.stats = nothing
     return
 end
@@ -118,16 +112,7 @@ function MOI.set(
     backend::MOI.Nonlinear.AbstractAutomaticDifferentiation,
 )
     ad = NLPModelsJuMP.LinAD(backend)
-    model = MOI.Nonlinear.model(ad)
-    if typeof(model) != typeof(optimizer.model)
-        if !MOI.is_empty(optimizer)
-            error(
-                "The automatic-differentiation backend must be set before " *
-                "adding model data.",
-            )
-        end
-        optimizer.model = model
-    end
+    optimizer.model = MOI.Nonlinear.model(ad)
     optimizer.ad_backend = ad
     return
 end
@@ -162,29 +147,23 @@ function MOI.supports_constraint(
     return true
 end
 
-function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
+function MOI.optimize!(dest::Optimizer, src::MOI.ModelLike)
     MOI.empty!(dest)
     filtered_src = MOI.Utilities.ModelFilter(src) do item
         return item != (MOI.VectorOfVariables, _CC_SETS)
     end
-    data, index_map = NLPModelsJuMP.copy_nlp_model(dest.model, filtered_src)
+    nlp, index_map = NLPModelsJuMP.nlp_model(filtered_src, dest.model, dest.ad_backend)
+    ind_cc1, ind_cc2 = Int[], Int[]
     indices = MOI.get(src, MOI.ListOfConstraintIndices{MOI.VectorOfVariables, _CC_SETS}())
     for (i, ci) in enumerate(indices)
         variables = MOI.get(src, MOI.ConstraintFunction(), ci).variables
         n = length(variables) ÷ 2
         for j in 1:n
-            push!(dest.ind_cc1, index_map[variables[j]].value)
-            push!(dest.ind_cc2, index_map[variables[n+j]].value)
+            push!(ind_cc1, index_map[variables[j]].value)
+            push!(ind_cc2, index_map[variables[n+j]].value)
         end
         index_map[ci] = typeof(ci)(i)
     end
-    dest.data = data
-    return index_map
-end
-
-function MOI.optimize!(dest::Optimizer)
-    dest.stats = nothing
-    nlp = NLPModelsJuMP.MathOptNLPModel(dest.data, dest.ad_backend)
     options =
         Dict{Symbol, Any}(Symbol(key) => value for (key, value) in dest.options)
     # Parse options for homotopy
@@ -204,11 +183,11 @@ function MOI.optimize!(dest::Optimizer)
     if !nlp.meta.hess_available
         get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
     end
-    if isempty(dest.ind_cc1)
+    if isempty(ind_cc1)
         @warn "The model does not have any complementarity constraints. Switching to MadNLP."
         dest.stats = MadNLP.solve!(MadNLP.MadNLPSolver(nlp; options...))
     else
-        mpcc = MPCCModel(nlp, dest.ind_cc1, dest.ind_cc2)
+        mpcc = MPCCModel(nlp, ind_cc1, ind_cc2)
         solver = CCOpt.RelaxationSolver(
             mpcc;
             solver_opts = CCOpt.RelaxationOptions(; relax_options...),
@@ -216,7 +195,8 @@ function MOI.optimize!(dest::Optimizer)
         )
         dest.stats = CCOpt.solve_homotopy!(solver)
     end
-    return
+    dest.result_model = dest.model
+    return index_map, false
 end
 
 function MOI.get(optimizer::Optimizer, ::MOI.SolveTimeSec)
@@ -273,7 +253,7 @@ end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveValue)
     MOI.check_result_index_bounds(optimizer, attr)
-    if MOI.get(optimizer.model.inner, MOI.ObjectiveSense()) == MOI.MAX_SENSE
+    if MOI.get(optimizer.result_model.inner, MOI.ObjectiveSense()) == MOI.MAX_SENSE
         return -optimizer.stats.objective
     end
     return optimizer.stats.objective
@@ -324,7 +304,7 @@ function MOI.get(
     ci::MOI.ConstraintIndex{<:Union{MOI.AbstractScalarFunction, MOI.VectorAffineFunction}},
 )
     MOI.check_result_index_bounds(optimizer, attr)
-    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.model, ci)]
+    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.result_model, ci)]
 end
 
 function MOI.get(
@@ -333,7 +313,7 @@ function MOI.get(
     ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
 )
     MOI.check_result_index_bounds(optimizer, attr)
-    f = MOI.get(optimizer.model.inner, MOI.ConstraintFunction(), ci)
+    f = MOI.get(optimizer.result_model.inner, MOI.ConstraintFunction(), ci)
     return MOI.get.(optimizer, MOI.VariablePrimal(attr.result_index), f.variables)
 end
 
@@ -343,7 +323,7 @@ function MOI.get(
     ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
 )
     MOI.check_result_index_bounds(optimizer, attr)
-    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.model, ci)]
+    return -optimizer.stats.multipliers[MOI.Utilities.rows(optimizer.result_model, ci)]
 end
 
 function MOI.get(
@@ -352,7 +332,7 @@ function MOI.get(
     ci::MOI.ConstraintIndex{MOI.VectorOfVariables, MOI.VectorNonlinearOracle{Float64}},
 )
     λ = MOI.get(optimizer, MOI.LagrangeMultiplier(attr.result_index), ci)
-    set = MOI.get(optimizer.model.inner, MOI.ConstraintSet(), ci)
+    set = MOI.get(optimizer.result_model.inner, MOI.ConstraintSet(), ci)
     x = MOI.get(optimizer, MOI.ConstraintPrimal(attr.result_index), ci)
     jacobian = zeros(length(set.jacobian_structure))
     set.eval_jacobian(jacobian, x)
