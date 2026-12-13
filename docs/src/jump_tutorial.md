@@ -42,3 +42,16 @@ println(solution_summary(model))
 println("z: $(value(z))")
 ```
 
+## Using the NLPModelsJuMP optimizer
+
+Select `CCOpt.ccopt` as the solver and add the complementarity bridges. The
+optimizer uses CCOpt for complementarity problems and MadNLP for ordinary NLPs.
+
+```julia
+model = Model(optimizer_with_attributes(NLPModelsJuMP.Optimizer, "solver" => CCOpt.ccopt))
+MathOptComplements.Bridges.add_all_bridges(model)
+@variable(model, z[1:2] >= 0)
+@constraint(model, [z[1], z[2]] in MOI.Complements(2))
+@objective(model, Min, (z[1] - 0.2)^2 + (z[2] - 2)^2)
+optimize!(model)
+```
