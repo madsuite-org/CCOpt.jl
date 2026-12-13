@@ -255,6 +255,8 @@ function _constrained_model(; complementarity::Bool)
 end
 
 function test_constraint_duals()
+    # NLPModelsJuMP used to give every quadratic constraint the same index, so
+    # the second quadratic constraint reported the dual of the first.
     for complementarity in (true, false) # `false` exercises the fallback to MadNLP
         model, x, cons = _constrained_model(; complementarity)
         MOI.optimize!(model)
