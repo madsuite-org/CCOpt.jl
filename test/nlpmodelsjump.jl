@@ -6,6 +6,7 @@ import JuMP
 import MadNLP
 import MathOptComplements
 import MathOptInterface as MOI
+import MPCCModels
 import NLPModels
 import NLPModelsJuMP
 
@@ -28,24 +29,19 @@ end
     JuMP.@constraint(src, exp(x[3]) >= 1)
     format = NLPModelsJuMP.model_format(CCOpt.ccopt)
     nlp, indices = NLPModelsJuMP.nlp_model(format, src)
-    @test nlp isa NLPModels.AbstractNLPModel
+    @test nlp isa MPCCModels.MPCCModel
     @test nlp.meta.ncon == 2
     vars = [indices[JuMP.index(xi)].value for xi in x]
-    @test nlp.left == vars[[3, 1, 6]]
-    @test nlp.right == vars[[4, 2, 5]]
+    @test MPCCModels.get_ind_cc1(nlp) == vars[[3, 1, 6]]
+    @test MPCCModels.get_ind_cc2(nlp) == vars[[4, 2, 5]]
     @test indices[JuMP.index(c1)].value == 1
     @test indices[JuMP.index(c2)].value == 2
-    point, v, y = ones(6), collect(1.0:6.0), [2.0, 3.0]
+    point = ones(6)
     @test NLPModels.obj(nlp, point) == 6
-    @test NLPModels.grad(nlp, point) == 2point
     @test NLPModels.cons(nlp, point) ≈ [2.0, exp(1.0) - 1]
-    J = NLPModels.jac(nlp.inner, point)
-    @test NLPModels.jac(nlp, point) == J
-    @test NLPModels.jprod(nlp, point, v) ≈ J * v
-    @test NLPModels.jtprod(nlp, point, y) ≈ J' * y
-    H = NLPModels.hess(nlp.inner, point, y)
-    @test NLPModels.hess(nlp, point, y) == H
-    @test NLPModels.hprod(nlp, point, y, v) ≈ H * v
+    point = collect(1.0:6.0)
+    @test MPCCModels.comp_left(nlp, point) == point[vars[[3, 1, 6]]]
+    @test MPCCModels.comp_right(nlp, point) == point[vars[[4, 2, 5]]]
     invalid = JuMP.Model()
     z = JuMP.@variable(invalid, [1:3])
     JuMP.@constraint(invalid, z in set(3))
@@ -84,6 +80,7 @@ end
     @test JuMP.value(x) ≈ 1.25 atol = 1e-6
     @test JuMP.value(y) ≈ 0 atol = 1e-6
     @test JuMP.value(c) ≈ 2.5 atol = 1e-6
+    @test JuMP.dual(c) ≈ 0.25 atol = 1e-6
     @test JuMP.objective_value(model) ≈ 4.0625 atol = 1e-6
 end
 

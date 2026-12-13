@@ -18,8 +18,6 @@ function __init__()
     return
 end
 
-include("model.jl")
-
 struct MPCCFormat <: NLPModelsJuMP.AbstractFormat end
 
 function NLPModelsJuMP.model_format(::typeof(CCOpt.ccopt))
@@ -35,70 +33,57 @@ function NLPModelsJuMP.supports_constraint(
     return true
 end
 
-function _nlp_source(src, components)
-    filtered = MOI.Utilities.ModelFilter(src) do item
-        return item != (MOI.VectorOfVariables, NonnegativeComplements)
-    end
-    # CCOpt enforces (x - lower_x) ⟂ (y - lower_y). An operand with a
-    # different lower bound needs a zero-based slack to enforce x ⟂ y.
-    zero_based(v) = iszero(first(MOI.Utilities.get_bounds(src, Float64, v)))
-    if all(zero_based, components)
-        return filtered, components, nothing
-    end
-    cache = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
-    to_cache = MOI.copy_to(cache, filtered)
-    variables = map(components) do v
-        x = to_cache[v]
-        if zero_based(v)
-            return x
-        end
-        slack, _ = MOI.add_constrained_variable(cache, MOI.GreaterThan(0.0))
-        MOI.add_constraint(cache, 1.0 * slack - x, MOI.EqualTo(0.0))
-        return slack
-    end
-    return cache, variables, to_cache
-end
-
 function NLPModelsJuMP.nlp_model(
     ::MPCCFormat,
     src::MOI.ModelLike,
     dest::NLPModelsJuMP.ModelWithLin,
     backend::NLPModelsJuMP.LinAD,
 )
-    indices = MOI.get(
-        src,
-        MOI.ListOfConstraintIndices{MOI.VectorOfVariables,NonnegativeComplements}(),
+    filtered = MOI.Utilities.ModelFilter(src) do item
+        return item != (MOI.VectorOfVariables, NonnegativeComplements)
+    end
+    left, right = Int[], Int[]
+    function add_pairs(dest, index_map)
+        function operand(v)
+            x = index_map[v]
+            if iszero(first(MOI.Utilities.get_bounds(src, Float64, v)))
+                return x.value
+            end
+            # MPCCModel measures complementarity from each operand's lower bound.
+            slack, _ = MOI.add_constrained_variable(dest.inner, MOI.GreaterThan(0.0))
+            MOI.add_constraint(dest, 1.0 * slack - x, MOI.EqualTo(0.0))
+            return slack.value
+        end
+        indices = MOI.get(
+            src,
+            MOI.ListOfConstraintIndices{MOI.VectorOfVariables,NonnegativeComplements}(),
+        )
+        for (i, ci) in enumerate(indices)
+            variables = MOI.get(src, MOI.ConstraintFunction(), ci).variables
+            if isodd(length(variables))
+                throw(
+                    DimensionMismatch(
+                        "Complementarity constraints require pairs of variables.",
+                    ),
+                )
+            end
+            n = length(variables) ÷ 2
+            for j in 1:n
+                push!(left, operand(variables[j]))
+                push!(right, operand(variables[n+j]))
+            end
+            index_map[ci] = typeof(ci)(i)
+        end
+        return
+    end
+    inner, index_map = NLPModelsJuMP.nlp_model(
+        NLPModelsJuMP.NLPFormat(),
+        filtered,
+        dest,
+        backend;
+        after_copy = add_pairs,
     )
-    components = MOI.VariableIndex[]
-    for ci in indices
-        variables = MOI.get(src, MOI.ConstraintFunction(), ci).variables
-        if isodd(length(variables))
-            throw(
-                DimensionMismatch(
-                    "Complementarity constraints require pairs of variables.",
-                ),
-            )
-        end
-        n = length(variables) ÷ 2
-        for j in 1:n
-            push!(components, variables[j], variables[n+j])
-        end
-    end
-    source, variables, to_cache = _nlp_source(src, components)
-    inner, index_map =
-        NLPModelsJuMP.nlp_model(NLPModelsJuMP.NLPFormat(), source, dest, backend)
-    left = Int[index_map[variables[j]].value for j in 1:2:length(variables)]
-    right = Int[index_map[variables[j]].value for j in 2:2:length(variables)]
-    if !isnothing(to_cache)
-        for (original, copied) in to_cache
-            to_cache[original] = index_map[copied]
-        end
-        index_map = to_cache
-    end
-    for (i, ci) in enumerate(indices)
-        index_map[ci] = typeof(ci)(i)
-    end
-    return ComplementarityModel(inner, left, right, inner.meta), index_map
+    return MPCCModels.MPCCModel(inner, left, right), index_map
 end
 
 const SOLVER_STATUSES = Dict(
@@ -113,12 +98,12 @@ const SOLVER_STATUSES = Dict(
 )
 
 function CCOpt.ccopt(
-    model::ComplementarityModel;
+    model::MPCCModels.MPCCModel;
     verbose = 1,
     print_level = MadNLP.INFO,
     kwargs...,
 )
-    nlp = model.inner
+    nlp = model.nlp
     level = verbose == 0 ? MadNLP.ERROR : print_level
     relax, options = Dict{Symbol,Any}(), Dict{Symbol,Any}()
     for (key, value) in kwargs
@@ -131,12 +116,11 @@ function CCOpt.ccopt(
     if !nlp.meta.hess_available
         get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
     end
-    if isempty(model.left)
+    if iszero(MPCCModels.get_ncc(model))
         raw = MadNLP.solve!(MadNLP.MadNLPSolver(nlp; print_level = level, options...))
     else
-        mpcc = MPCCModels.MPCCModel(nlp, model.left, model.right)
         solver = CCOpt.RelaxationSolver(
-            mpcc;
+            model;
             solver_opts = CCOpt.RelaxationOptions(; print_level = level, relax...),
             print_level = level,
             options...,
