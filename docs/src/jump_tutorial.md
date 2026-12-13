@@ -6,6 +6,7 @@ In order to use `CCOpt` to solve complementarity problems modelled in [`JuMP`](h
 ```@example JuMP_tutorial
 using JuMP
 using MathOptComplements
+using NLPModelsJuMP
 using CCOpt
 ```
 
@@ -28,12 +29,14 @@ Note that mixed complementarity constraints are automatically reformulated to st
 ```@example JuMP_tutorial
 MathOptComplements.Bridges.add_all_bridges(model)
 set_optimizer(model, CCOpt.Optimizer)
-set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.SymbolicMode())
 JuMP.optimize!(model)
 ```
 
 `CCOpt.Optimizer` selects `CCOpt.ccopt` as the solver in NLPModelsJuMP.
 In order to solve the problem using CCOpt, add the required `MathOptComplements` bridges, set the optimizer and call `optimize!` as you are used to.
+
+The default AD backend is `MOI.Nonlinear.SparseReverseMode()`. To use symbolic differentiation, call
+`set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.SymbolicMode())` before `optimize!`.
 
 To extract the solution you can use:
 

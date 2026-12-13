@@ -42,6 +42,7 @@ CCOpt supports the modeler JuMP with the extension [MathOptComplements](https://
 ```julia
 using JuMP
 using MathOptComplements
+using NLPModelsJuMP
 using CCOpt
 
 model = Model()

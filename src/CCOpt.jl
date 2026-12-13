@@ -37,8 +37,8 @@ function ccopt end
 """
     CCOpt.Optimizer
 
-The NLPModelsJuMP optimizer configured with `CCOpt.ccopt`. Use it as
-`Model(CCOpt.Optimizer)` in JuMP or `MOI.instantiate(CCOpt.Optimizer)` in MOI.
+The NLPModelsJuMP optimizer configured with `CCOpt.ccopt`. Load MathOptComplements
+and NLPModelsJuMP to use `Model(CCOpt.Optimizer)` or `MOI.instantiate(CCOpt.Optimizer)`.
 """
 global Optimizer
 

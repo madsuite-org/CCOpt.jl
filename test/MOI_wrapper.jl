@@ -4,6 +4,7 @@ using Test
 import MathOptInterface as MOI
 import SolverCore
 using MathOptComplements
+import NLPModelsJuMP
 using CCOpt
 
 # Add bridges defined in MathOptComplements

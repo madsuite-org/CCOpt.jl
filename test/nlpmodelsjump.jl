@@ -3,18 +3,17 @@ module TestNLPModelsJuMP
 using Test
 import CCOpt
 import JuMP
+import MadNLP
+import MathOptComplements
 import MathOptInterface as MOI
+import NLPModels
+import NLPModelsJuMP
 
 @testset "CCOpt optimizer factory" begin
     @test CCOpt.Optimizer isa MOI.OptimizerWithAttributes
     opt = MOI.instantiate(CCOpt.Optimizer)
     @test MOI.get(opt, MOI.RawOptimizerAttribute("solver")) === CCOpt.ccopt
 end
-
-import MadNLP
-import MathOptComplements
-import NLPModels
-import NLPModelsJuMP
 
 @testset "Complementarity format" begin
     src = JuMP.Model()
