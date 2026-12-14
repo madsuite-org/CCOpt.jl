@@ -32,7 +32,11 @@ set_optimizer(model, CCOpt.Optimizer)
 JuMP.optimize!(model)
 ```
 
+`CCOpt.Optimizer` selects `CCOpt.ccopt` as the solver in NLPModelsJuMP.
 In order to solve the problem using CCOpt, add the required `MathOptComplements` bridges, set the optimizer and call `optimize!` as you are used to.
+
+The default AD backend is `MOI.Nonlinear.SparseReverseMode()`. To use symbolic differentiation, call
+`set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.SymbolicMode())` before `optimize!`.
 
 To extract the solution you can use:
 
@@ -40,4 +44,3 @@ To extract the solution you can use:
 println(solution_summary(model))
 println("z: $(value(z))")
 ```
-

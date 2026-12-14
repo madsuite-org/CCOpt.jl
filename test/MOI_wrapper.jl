@@ -2,8 +2,9 @@ module TestMOI
 
 using Test
 import MathOptInterface as MOI
-using NLPModelsJuMP
+import SolverCore
 using MathOptComplements
+import NLPModelsJuMP
 using CCOpt
 
 # Add bridges defined in MathOptComplements
@@ -51,20 +52,134 @@ function test_runtests()
             r"test_linear_DUAL_INFEASIBLE*", # diverging iterate
             "test_linear_integration_delete_variables",
             "test_linear_VectorAffineFunction_empty_row",
-            "test_model_copy_to_UnsupportedAttribute",
             "test_nonlinear_expression_hs109",
-            "test_nonlinear_duals", #NLPModelsJuMP issue
-            "test_nonlinear_hs071_no_hessian", # require support for LBFGS in MOI interface
-            "test_nonlinear_hs071_hessian_vector_product", # not supported
             "test_nonlinear_mixed_complementarity", # issue with MathOptComplements
             "test_nonlinear_qp_complementarity_constraint", # issue with MathOptComplements
-            "test_nonlinear_expression_multivariate_function", # legacy issue
-            "test_nonlinear_invalid", # require support for ExprGraph
             "test_solve_TerminationStatus_DUAL_INFEASIBLE", # diverging iterate
             r"test_solve_VariableIndex_ConstraintDual*", # symbolic exception
             r"test_conic*",
         ],
     )
+    return
+end
+
+mutable struct CountingAD <: MOI.Nonlinear.AbstractAutomaticDifferentiation
+    calls::Int
+end
+
+function MOI.Nonlinear.Evaluator(
+    model::MOI.Nonlinear.Model,
+    backend::CountingAD,
+    variables::Vector{MOI.VariableIndex},
+)
+    backend.calls += 1
+    return MOI.Nonlinear.Evaluator(model, MOI.Nonlinear.SparseReverseMode(), variables)
+end
+
+function MOI.Nonlinear.model(::CountingAD)
+    return MOI.Nonlinear.ModelWithOracles(
+        MOI.Nonlinear.ModelWithQuad(MOI.Nonlinear.Model()),
+    )
+end
+
+function test_ad_backend()
+    opt = MOI.instantiate(CCOpt.Optimizer)
+    attr = MOI.AutomaticDifferentiationBackend()
+    @test MOI.supports(opt, attr)
+    @test MOI.get(opt, attr) === MOI.Nonlinear.SparseReverseMode()
+    @test !MOI.supports(opt, MOI.NLPBlock())
+    @test :sin in MOI.get(opt, MOI.ListOfSupportedNonlinearOperators())
+    MOI.set(opt, MOI.Silent(), true)
+    @test MOI.is_empty(opt)
+    @test MOI.get(opt, MOI.ResultCount()) == 0
+    for complementarity in (false, true)
+        src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
+        unused, x, y = MOI.add_variables(src, 3)
+        MOI.delete(src, unused)
+        f = MOI.ScalarNonlinearFunction(
+            :-,
+            Any[7.0, MOI.ScalarNonlinearFunction(:+, Any[_sq(x, 2.0), _sq(y, 0.0)])],
+        )
+        MOI.set(src, MOI.ObjectiveFunction{typeof(f)}(), f)
+        MOI.set(src, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+        if complementarity
+            for v in (x, y)
+                MOI.add_constraint(src, v, MOI.GreaterThan(0.0))
+            end
+            set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
+            ci = MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
+        end
+        backend = CountingAD(0)
+        MOI.set(opt, attr, backend)
+        @test MOI.get(opt, attr) === backend
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
+        if complementarity
+            @test indices[ci] == typeof(ci)(1)
+        end
+        @test backend.calls == 1
+        @test !MOI.is_empty(opt)
+        @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 7.0 atol = 1e-6
+        @test MOI.get(opt, MOI.VariablePrimal(), indices[x]) ≈ 2.0 atol = 1e-5
+
+        MOI.set(opt, attr, MOI.Nonlinear.SparseReverseMode())
+        @test MOI.get(opt, MOI.ResultCount()) == 0
+        g = MOI.ScalarNonlinearFunction(:+, Any[f, 1.0])
+        MOI.set(src, MOI.ObjectiveFunction{typeof(g)}(), g)
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
+        @test backend.calls == 1
+        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 8.0 atol = 1e-6
+    end
+    MOI.empty!(opt)
+    @test MOI.is_empty(opt)
+    src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
+    evaluator = MOI.Nonlinear.Evaluator(
+        MOI.Nonlinear.Model(),
+        MOI.Nonlinear.SparseReverseMode(),
+        MOI.VariableIndex[],
+    )
+    MOI.set(src, MOI.NLPBlock(), MOI.NLPBlockData(MOI.NLPBoundsPair[], evaluator, false))
+    @test_throws MOI.UnsupportedAttribute{MOI.NLPBlock} MOI.optimize!(opt, src)
+    return
+end
+
+function test_vector_oracle()
+    # Maximize x subject to 2x ≤ 4 using an oracle with first derivatives only.
+    src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
+    x = MOI.add_variable(src)
+    oracle = MOI.VectorNonlinearOracle(;
+        dimension = 1,
+        l = [-Inf],
+        u = [4.0],
+        eval_f = (ret, x) -> (ret[1] = 2x[1]),
+        jacobian_structure = [(1, 1)],
+        eval_jacobian = (ret, x) -> (ret[1] = 2.0),
+    )
+    ci = MOI.add_constraint(src, MOI.VectorOfVariables([x]), oracle)
+    MOI.set(src, MOI.ObjectiveFunction{typeof(x)}(), x)
+    MOI.set(src, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+    opt = MOI.instantiate(CCOpt.Optimizer)
+    MOI.set(opt, MOI.Silent(), true)
+    @test MOI.supports_constraint(opt, MOI.VectorOfVariables, typeof(oracle))
+    for complementarity in (false, true)
+        if complementarity
+            y = MOI.add_variable(src)
+            MOI.add_constraint(src, x, MOI.GreaterThan(0.0))
+            MOI.add_constraint(src, y, MOI.GreaterThan(0.0))
+            MOI.set(src, MOI.VariablePrimalStart(), x, 1.0)
+            set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
+            MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
+        end
+        indices, copied = MOI.optimize!(opt, src)
+        @test !copied
+        @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 2.0 atol = 1e-6
+        @test MOI.get(opt, MOI.ConstraintPrimal(), indices[ci]) ≈ [2.0] atol = 1e-6
+        @test MOI.get(opt, MOI.LagrangeMultiplier(), indices[ci]) ≈ [-0.5] atol = 1e-6
+        @test MOI.get(opt, MOI.ConstraintDual(), indices[ci]) ≈ [-1.0] atol = 1e-6
+    end
     return
 end
 
@@ -94,8 +209,7 @@ function test_raw_status_string()
           [MOI.LOCALLY_SOLVED, MOI.ALMOST_LOCALLY_SOLVED]
     status = MOI.get(model, MOI.RawStatusString())
     @test status isa String
-    @test startswith(status, "Optimal Solution Found") ||
-          startswith(status, "Solved To Acceptable Level")
+    @test status in (SolverCore.STATUSES[:first_order], SolverCore.STATUSES[:acceptable])
     return
 end
 
@@ -144,8 +258,8 @@ function _constrained_model(; complementarity::Bool)
 end
 
 function test_constraint_duals()
-    # Regression test: NLPModelsJuMP gives every quadratic constraint the same index, so
-    # the second quadratic constraint used to report the dual of the first.
+    # NLPModelsJuMP used to give every quadratic constraint the same index, so
+    # the second quadratic constraint reported the dual of the first.
     for complementarity in (true, false) # `false` exercises the fallback to MadNLP
         model, x, cons = _constrained_model(; complementarity)
         MOI.optimize!(model)
@@ -175,7 +289,7 @@ function test_infeasible_dual_status()
     status = MOI.get(model, MOI.TerminationStatus())
     @test status == MOI.LOCALLY_INFEASIBLE
     if status == MOI.LOCALLY_INFEASIBLE
-        @test MOI.get(model, MOI.DualStatus()) == MOI.INFEASIBLE_POINT
+        @test MOI.get(model, MOI.DualStatus()) == MOI.UNKNOWN_RESULT_STATUS
     end
     return
 end

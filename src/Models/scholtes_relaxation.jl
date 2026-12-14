@@ -30,7 +30,7 @@ function ScholtesRelaxation(mpcc::AbstractMPCCModel{T,VT}) where {T,VT}
     nnzj = get_nnzj(mpcc) + 2*get_ncc(mpcc)
     nln_nnzj = get_nln_nnzj(mpcc) + 2*get_ncc(mpcc) # All the nln values are
 
-    nnzh = get_nnzh(mpcc) + get_ncc(mpcc)
+    nnzh = NLPModels.get_hess_available(mpcc.nlp) ? get_nnzh(mpcc) + get_ncc(mpcc) : 0
     # TODO(@anton) We may need to change how nlv(b,o,c) are handled because we actually cannot
     #              backcalculate how these need to change necessarily.
     #              However these seem to not be used anywhere in the NLPModels API so I am ignoring them.
@@ -46,10 +46,8 @@ function ScholtesRelaxation(mpcc::AbstractMPCCModel{T,VT}) where {T,VT}
         nnzh = nnzh,
         grad_available = true,
         jac_available = true,
-        hess_available = true,
         jprod_available = true,
         jtprod_available = true,
-        hprod_available = true,
     )
     σ = zeros(T, get_ncc(mpcc))
     σopt = zeros(T, get_ncc(mpcc))

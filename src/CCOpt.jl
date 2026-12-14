@@ -26,7 +26,20 @@ include("Solvers/relaxation/Relaxation.jl")
 include("Solvers/penalty/Penalty.jl")
 include("Solvers/crossover.jl")
 
-# This type is needed by the MOI wrapper.
+"""
+    ccopt(model; verbose = 1, kwargs...)
+
+Solve the complementarity model built by the NLPModelsJuMP format and return
+`SolverCore.GenericExecutionStats`. This is the solver used by `CCOpt.Optimizer`.
+"""
+function ccopt end
+
+"""
+    CCOpt.Optimizer
+
+The NLPModelsJuMP optimizer configured with `CCOpt.ccopt`. Load MathOptComplements
+and NLPModelsJuMP to use `Model(CCOpt.Optimizer)` or `MOI.instantiate(CCOpt.Optimizer)`.
+"""
 global Optimizer
 
 end # module CCOpt

@@ -19,12 +19,13 @@ SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Gurobi = "2e9cd046-0924-5485-92f1-d5272153d98b"
 HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 MathOptComplements = "3144fb79-1414-4d28-b1d1-63dadd798e24"
+MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
 
 [extensions]
 CCOptGurobi = ["Gurobi"]
 CCOptHiGHS = ["HiGHS"]
-CCOptMathOptInterface = ["MathOptComplements", "NLPModelsJuMP"]
+CCOptMathOptInterface = ["MathOptComplements", "MathOptInterface", "NLPModelsJuMP"]
 
 [compat]
 DataStructures = "0.18.22"
@@ -35,8 +36,9 @@ LinearAlgebra = "1.10"
 MPCCModels = "0.1.0"
 MadNLP = "0.10"
 MathOptComplements = "0.1"
+MathOptInterface = "1.56"
 NLPModels = "0.21.4"
-NLPModelsJuMP = "0.13.6"
+NLPModelsJuMP = "0.16"
 Printf = "1.10"
 Serialization = "1.10"
 SolverCore = "0.3.8"

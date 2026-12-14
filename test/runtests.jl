@@ -20,6 +20,8 @@ include("solvers/resolve.jl")
 include("solvers/known-limitations.jl")
 include("solvers/crossover.jl")
 
+include("nlpmodelsjump.jl")
+
 if "MOI" in ARGS
     # only run MOI if requested!
     @testset "MOI interface" begin

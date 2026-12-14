@@ -45,5 +45,18 @@ jobs:
           version: ${{ matrix.julia-version }}
       - uses: julia-actions/julia-buildpkg@latest
       - uses: julia-actions/julia-runtest@latest
+        if: matrix.julia-version != 'lts'
         with:
           test_args: ${{ env.TEST_ARGS }}
+      # Julia 1.10 ignores [sources] in the test project.
+      - name: Test on LTS with NLPModelsJuMP 0.16
+        if: matrix.julia-version == 'lts'
+        shell: bash
+        run: |
+          julia --color=yes -e '
+            using Pkg
+            Pkg.activate(temp=true)
+            Pkg.develop(path=pwd())
+            Pkg.add(name="NLPModelsJuMP", rev="main")
+            Pkg.test("CCOpt"; coverage=true, test_args=ARGS)
+          ' -- ${{ env.TEST_ARGS }}
