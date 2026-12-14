@@ -12,3 +12,4 @@ NLPModelsJuMP = "792afdf1-32c1-5681-94e0-d7bf7a5df49e"
 
 [sources]
 MPCCBenchmark = {rev = "main", url = "https://github.com/madsuite-org/MPCCBenchmark.jl"}
+NLPModelsJuMP = {url = "https://github.com/JuliaSmoothOptimizers/NLPModelsJuMP.jl.git", rev = "main"}
