@@ -1,4 +1,4 @@
-name: Report pre-release failure
+name: Run pre-release tests
 
 on:
   pull_request:
