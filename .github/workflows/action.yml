@@ -17,11 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-          os: [ubuntu-latest, windows-latest]
-          #, macos-latest is currently disabled because gitub runners are having constant capacity issues.
-          # TODO(@anton) when/if this is resolved, re-enable the macos tests
-          julia-version: ['1', 'lts']
-          julia-arch: [x64]
+        os: [ubuntu-latest, windows-latest]
+        #, macos-latest is currently disabled because gitub runners are having constant capacity issues.
+        # TODO(@anton) when/if this is resolved, re-enable the macos tests
+        julia-version: ['1', 'lts']
+        julia-arch: [x64]
     steps:
       - uses: dorny/paths-filter@v4
         if: |
@@ -47,40 +47,3 @@ jobs:
       - uses: julia-actions/julia-runtest@latest
         with:
           test_args: ${{ env.TEST_ARGS }}
-
-  test-prerelease-versions:
-    name: CCOpt - Julia Prerelease - ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    permissions:
-      pull-requests: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: dorny/paths-filter@v4
-        if: |
-          github.event_name == 'pull_request'
-        id: changes
-        with:
-          filters: |
-            moi:
-              - 'ext/CCOptMathOptInterface/**'
-              - 'test/MOI_wrapper.jl'
-      - name: add moi tests # run moi tests on master and if the wrapper is changed.
-        if: |
-          github.event_name == 'push' ||
-          steps.changes.outputs.moi == 'true'
-        shell: bash
-        run: |
-          echo "TEST_ARGS='MOI'" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@latest
-        with:
-          version: 'pre'
-      - uses: julia-actions/julia-buildpkg@latest
-      - id: prerelease-${{ matrix.os }}-tests
-        uses: julia-actions/julia-runtest@latest
-        with:
-          test_args: ${{ env.TEST_ARGS }}
-        continue-on-error: true
