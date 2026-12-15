@@ -36,13 +36,11 @@ jobs:
         with:
           version: 'pre'
       - uses: julia-actions/julia-buildpkg@latest
-      - id: prerelease-${{ matrix.os }}-tests
-        uses: julia-actions/julia-runtest@latest
+      - uses: julia-actions/julia-runtest@latest
         with:
           test_args: ${{ env.TEST_ARGS }}
         continue-on-error: true
-      - id: report
-        if: failure()
+      - if: failure()
         run: |
           text="Pre-release tests failed for ${{ matrix. os }}"
           echo "::warning ::$text"
