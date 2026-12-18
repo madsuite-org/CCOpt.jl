@@ -12,9 +12,9 @@
         ν₁ = 0 where x₁ > l₁,  ν₂ = 0 where x₂ > l₂,
         ν₁ ≥ 0 and ν₂ ≥ 0 on biactive pairs.
 
-    Multipliers follow MadNLP's (Ipopt's) sign convention. For maximization problems the
-    conditions are those of `min -f`: MadNLP reports `y` with flipped sign but `z_L`, `z_U`
-    unflipped, so we use `-∇f` and `-y`.
+    Multipliers follow MadCore's (MadNLP 0.12) sign convention: `∇f + ∇cᵀy - z_L + z_U = 0`
+    always, with `z_L, z_U ≥ 0` (and `ν₁, ν₂ ≥ 0` on biactive pairs) for minimization and
+    `z_L, z_U ≤ 0` (and `ν₁, ν₂ ≤ 0` on biactive pairs) for maximization.
 =#
 
 """
@@ -59,9 +59,9 @@ function mpcc_residuals(mpcc, x, y, zl, zu, nu1, nu2; act_tol = 1e-4)
     zl_mpcc = copy(zl)
     zl_mpcc[ind1] .= nu1
     zl_mpcc[ind2] .= nu2
-    g = s .* grad(mpcc, x) .- zl_mpcc .+ zu
+    g = grad(mpcc, x) .- zl_mpcc .+ zu
     if get_ncon(mpcc) > 0
-        g .+= jac(mpcc, x)' * (s .* y)
+        g .+= jac(mpcc, x)' * y
     end
     stationarity = norm(g, Inf)
 
@@ -69,7 +69,7 @@ function mpcc_residuals(mpcc, x, y, zl, zu, nu1, nu2; act_tol = 1e-4)
     bound_duals = zero(T)
     for i in eachindex(x)
         is_cc[i] && continue
-        bound_duals = max(bound_duals, -zl[i], -zu[i])
+        bound_duals = max(bound_duals, -s * zl[i], -s * zu[i])
         isfinite(lvar[i]) && (bound_duals = max(bound_duals, abs(zl[i] * (x[i] - lvar[i]))))
         isfinite(uvar[i]) && (bound_duals = max(bound_duals, abs(zu[i] * (uvar[i] - x[i]))))
     end
@@ -83,8 +83,8 @@ function mpcc_residuals(mpcc, x, y, zl, zu, nu1, nu2; act_tol = 1e-4)
     )
     biactive = active1 .& active2
     sign = max(
-        maximum(.-nu1[biactive]; init = zero(T)),
-        maximum(.-nu2[biactive]; init = zero(T)),
+        maximum(.-s .* nu1[biactive]; init = zero(T)),
+        maximum(.-s .* nu2[biactive]; init = zero(T)),
         zero(T),
     )
 

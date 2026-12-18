@@ -37,10 +37,10 @@
         @test mpcc_residuals(prob.mpcc, only(prob.x_star), -y, zeros(7), zeros(7), nu1, nu2).stationarity > 0.5
 
         prob = shifted_bounds_max(Float64)
-        # Conditions of min (x₁ - 3)² + x₂: ν₂ = 1.
-        res = mpcc_residuals(prob.mpcc, only(prob.x_star), Float64[], zeros(2), zeros(2), [0.0], [1.0])
+        # Conditions of max -(x₁ - 3)² - x₂: ∇f = (0, -1) ⇒ ν₂ = -1.
+        res = mpcc_residuals(prob.mpcc, only(prob.x_star), Float64[], zeros(2), zeros(2), [0.0], [-1.0])
         @test all(iszero, values(res))
-        res = mpcc_residuals(prob.mpcc, [3.0, -1.5], Float64[], zeros(2), zeros(2), [0.0], [1.0])
+        res = mpcc_residuals(prob.mpcc, [3.0, -1.5], Float64[], zeros(2), zeros(2), [0.0], [-1.0])
         @test res.primal == 0.5
     end
 end

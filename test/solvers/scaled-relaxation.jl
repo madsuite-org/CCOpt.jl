@@ -1,7 +1,8 @@
 import ADNLPModels
 import CCOpt
 import MPCCModels
-import MadNLP
+import MadCore
+import MadNLPCore
 import Test
 
 struct MissingBarrierMapping <: CCOpt.AbstractFixedRelaxationUpdate{Float64} end
@@ -26,16 +27,16 @@ Test.@testset "Scaled Scholtes rows" begin
         solver = CCOpt.RelaxationSolver(
             mpcc;
             solver_opts = CCOpt.RelaxationOptions(relaxation_update = update),
-            barrier = MadNLP.MonotoneUpdate(mu_init = 0.1),
+            barrier = MadNLPCore.MonotoneUpdate(mu_init = 0.1),
             bound_push = 1e-4,
-            print_level = MadNLP.ERROR,
+            print_level = MadCore.ERROR,
         )
         ipm = solver.ipm
-        MadNLP.initialize!(solver)
+        MadCore.initialize!(solver)
         CCOpt.init_sigma!(update, solver.rnlp, solver)
         Test.@test ipm.cb.con_scale ≈ [0.01, 1.0]
         fresh = similar(ipm.c)
-        MadNLP.eval_cons_wrapper!(ipm, fresh, ipm.x)
+        MadCore.eval_cons_wrapper!(ipm, fresh, ipm.x)
         Test.@test ipm.c ≈ fresh atol = 1e-12
         # Both relaxed products start strictly inside the upper bound.
         Test.@test maximum(abs, fresh) < 1e-12
@@ -47,7 +48,7 @@ Test.@testset "Scaled Scholtes rows" begin
         ipm.zu_r .= ipm.mu ./ (ipm.xu_r .- ipm.x_ur)
         CCOpt.update_sigma!(update, solver.rnlp, solver)
         Test.@test CCOpt.get_relaxation(solver.rnlp) ≈ [10.0, 10.0]
-        MadNLP.eval_cons_wrapper!(ipm, fresh, ipm.x)
+        MadCore.eval_cons_wrapper!(ipm, fresh, ipm.x)
         Test.@test ipm.c ≈ fresh
         Test.@test fresh ≈ [0.9, 90.0]
     end

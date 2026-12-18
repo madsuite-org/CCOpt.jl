@@ -5,7 +5,8 @@ using Printf
 using DataStructures: CircularBuffer, isfull
 using DocStringExtensions # I hate I have to do this.
 
-import MadNLP
+import MadCore
+import MadNLPCore
 
 include("types.jl")
 include("LinearModel.jl")
