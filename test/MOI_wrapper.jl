@@ -44,10 +44,15 @@ function test_runtests()
             MOI.DualObjectiveValue,
         ],
     )
+    first_order_tests = [
+        r"^test_nonlinear_expression_multivariate_function$",
+        r"^test_vector_nonlinear_oracle_no_hessian$",
+    ]
     MOI.Test.runtests(
         model,
         config,
         exclude = [
+            first_order_tests...,
             "test_basic_VectorAffineFunction_Complements", # CC RHS is mispecified
             "test_basic_VectorQuadraticFunction_Complements", # CC RHS is mispecified
             r"test_linear_DUAL_INFEASIBLE*", # diverging iterate
@@ -61,6 +66,8 @@ function test_runtests()
             r"test_conic*",
         ],
     )
+    MOI.set(model, MOI.RawOptimizerAttribute("hessian_approximation"), MadNLP.CompactLBFGS)
+    MOI.Test.runtests(model, config; include = first_order_tests)
     return
 end
 
@@ -111,8 +118,10 @@ function test_vector_oracle()
     opt = MOI.instantiate(CCOpt.Optimizer)
     MOI.set(opt, MOI.Silent(), true)
     @test MOI.supports_constraint(opt, MOI.VectorOfVariables, typeof(oracle))
+    hessian = MOI.RawOptimizerAttribute("hessian_approximation")
     for complementarity in (false, true)
         if complementarity
+            MOI.set(opt, hessian, MadNLP.ExactHessian)
             y = MOI.add_variable(src)
             MOI.add_constraint(src, x, MOI.GreaterThan(0.0))
             MOI.add_constraint(src, y, MOI.GreaterThan(0.0))
@@ -126,6 +135,9 @@ function test_vector_oracle()
                 eval_hessian_lagrangian = (ret, x, λ) -> nothing,
             )
             MOI.set(src, MOI.ConstraintSet(), ci, exact)
+        else
+            @test_throws "is unavailable for this model" MOI.optimize!(opt, src)
+            MOI.set(opt, hessian, MadNLP.CompactLBFGS)
         end
         indices, copied = MOI.optimize!(opt, src)
         @test !copied
@@ -135,7 +147,7 @@ function test_vector_oracle()
         @test MOI.get(opt, MOI.LagrangeMultiplier(), indices[ci]) ≈ [-0.5] atol = 1e-6
         @test MOI.get(opt, MOI.ConstraintDual(), indices[ci]) ≈ [-1.0] atol = 1e-6
     end
-    MOI.set(opt, MOI.RawOptimizerAttribute("hessian_approximation"), MadNLP.CompactLBFGS)
+    MOI.set(opt, hessian, MadNLP.CompactLBFGS)
     @test_throws "requires an exact Hessian" MOI.optimize!(opt, src)
     return
 end

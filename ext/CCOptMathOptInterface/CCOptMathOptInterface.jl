@@ -114,9 +114,6 @@ function CCOpt.ccopt(
         end
     end
     if iszero(MPCCModels.get_ncc(model))
-        if !NLPModels.get_hess_available(nlp)
-            get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
-        end
         raw = MadNLP.solve!(MadNLP.MadNLPSolver(nlp; print_level = level, options...))
     else
         hessian = get(options, :hessian_approximation, MadNLP.ExactHessian)
