@@ -35,6 +35,7 @@ JuMP.optimize!(model)
 `CCOpt.Optimizer` selects `CCOpt.ccopt` as the solver in NLPModelsJuMP.
 In order to solve the problem using CCOpt, add the required `MathOptComplements` bridges, set the optimizer and call `optimize!` as you are used to.
 
+CCOpt requires an exact Hessian for problems with complementarity constraints.
 The default AD backend is `MOI.Nonlinear.SparseReverseMode()`. To use symbolic differentiation, call
 `set_attribute(model, MOI.AutomaticDifferentiationBackend(), MOI.Nonlinear.SymbolicMode())` before `optimize!`.
 

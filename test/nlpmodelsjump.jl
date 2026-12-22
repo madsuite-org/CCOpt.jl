@@ -64,6 +64,9 @@ end
     raw =
         MOI.get(JuMP.unsafe_backend(model), NLPModelsJuMP.RawStatus(:solver_specific))[:native_stats]
     @test raw isa CCOpt.CCOptExecutionStats
+    @test isempty(raw.multipliers)
+    @test raw.multipliers_x1 ≈ [-0.4] atol = 1e-6
+    @test raw.multipliers_x2 ≈ [0.0] atol = 1e-6
 end
 
 @testset "Complementarity is relative to zero" begin

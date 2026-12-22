@@ -113,12 +113,16 @@ function CCOpt.ccopt(
             options[key] = value
         end
     end
-    if !nlp.meta.hess_available
-        get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
-    end
     if iszero(MPCCModels.get_ncc(model))
+        if !NLPModels.get_hess_available(nlp)
+            get!(options, :hessian_approximation, MadNLP.CompactLBFGS)
+        end
         raw = MadNLP.solve!(MadNLP.MadNLPSolver(nlp; print_level = level, options...))
     else
+        hessian = get(options, :hessian_approximation, MadNLP.ExactHessian)
+        if !NLPModels.get_hess_available(nlp) || hessian !== MadNLP.ExactHessian
+            throw(ArgumentError("The CCOpt relaxation requires an exact Hessian."))
+        end
         solver = CCOpt.RelaxationSolver(
             model;
             solver_opts = CCOpt.RelaxationOptions(; print_level = level, relax...),
@@ -139,6 +143,8 @@ function CCOpt.ccopt(
             raw isa CCOpt.CCOptExecutionStats ? max(raw.primal_feas, raw.inf_pr_cc) :
             raw.primal_feas
         SolverCore.set_residuals!(stats, primal, raw.dual_feas)
+        # CCOpt removes the Scholtes rows from raw.multipliers. The pair multipliers
+        # are available in native_stats.multipliers_x1 and native_stats.multipliers_x2.
         SolverCore.set_constraint_multipliers!(stats, raw.multipliers)
         if NLPModels.has_bounds(nlp)
             SolverCore.set_bounds_multipliers!(stats, raw.multipliers_L, raw.multipliers_U)

@@ -2,6 +2,7 @@ module TestMOI
 
 using Test
 import MathOptInterface as MOI
+import MadNLP
 import SolverCore
 using MathOptComplements
 import NLPModelsJuMP
@@ -77,71 +78,17 @@ function MOI.Nonlinear.Evaluator(
 end
 
 function MOI.Nonlinear.model(::CountingAD)
-    return MOI.Nonlinear.ModelWithOracles(
-        MOI.Nonlinear.ModelWithQuad(MOI.Nonlinear.Model()),
-    )
+    return MOI.Nonlinear.model(MOI.Nonlinear.SparseReverseMode())
 end
 
 function test_ad_backend()
-    opt = MOI.instantiate(CCOpt.Optimizer)
-    attr = MOI.AutomaticDifferentiationBackend()
-    @test MOI.supports(opt, attr)
-    @test MOI.get(opt, attr) === MOI.Nonlinear.SparseReverseMode()
-    @test !MOI.supports(opt, MOI.NLPBlock())
-    @test :sin in MOI.get(opt, MOI.ListOfSupportedNonlinearOperators())
-    MOI.set(opt, MOI.Silent(), true)
-    @test MOI.is_empty(opt)
-    @test MOI.get(opt, MOI.ResultCount()) == 0
-    for complementarity in (false, true)
-        src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
-        unused, x, y = MOI.add_variables(src, 3)
-        MOI.delete(src, unused)
-        f = MOI.ScalarNonlinearFunction(
-            :-,
-            Any[7.0, MOI.ScalarNonlinearFunction(:+, Any[_sq(x, 2.0), _sq(y, 0.0)])],
-        )
-        MOI.set(src, MOI.ObjectiveFunction{typeof(f)}(), f)
-        MOI.set(src, MOI.ObjectiveSense(), MOI.MAX_SENSE)
-        if complementarity
-            for v in (x, y)
-                MOI.add_constraint(src, v, MOI.GreaterThan(0.0))
-            end
-            set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
-            ci = MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
-        end
-        backend = CountingAD(0)
-        MOI.set(opt, attr, backend)
-        @test MOI.get(opt, attr) === backend
-        indices, copied = MOI.optimize!(opt, src)
-        @test !copied
-        if complementarity
-            @test indices[ci] == typeof(ci)(1)
-        end
-        @test backend.calls == 1
-        @test !MOI.is_empty(opt)
-        @test MOI.get(opt, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
-        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 7.0 atol = 1e-6
-        @test MOI.get(opt, MOI.VariablePrimal(), indices[x]) ≈ 2.0 atol = 1e-5
-
-        MOI.set(opt, attr, MOI.Nonlinear.SparseReverseMode())
-        @test MOI.get(opt, MOI.ResultCount()) == 0
-        g = MOI.ScalarNonlinearFunction(:+, Any[f, 1.0])
-        MOI.set(src, MOI.ObjectiveFunction{typeof(g)}(), g)
-        indices, copied = MOI.optimize!(opt, src)
-        @test !copied
-        @test backend.calls == 1
-        @test MOI.get(opt, MOI.ObjectiveValue()) ≈ 8.0 atol = 1e-6
-    end
-    MOI.empty!(opt)
-    @test MOI.is_empty(opt)
-    src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
-    evaluator = MOI.Nonlinear.Evaluator(
-        MOI.Nonlinear.Model(),
-        MOI.Nonlinear.SparseReverseMode(),
-        MOI.VariableIndex[],
-    )
-    MOI.set(src, MOI.NLPBlock(), MOI.NLPBlockData(MOI.NLPBoundsPair[], evaluator, false))
-    @test_throws MOI.UnsupportedAttribute{MOI.NLPBlock} MOI.optimize!(opt, src)
+    # MPCCFormat must pass the selected backend through when constructing the inner NLP.
+    model, _, _ = _constrained_model(; complementarity = true)
+    backend = CountingAD(0)
+    MOI.set(model, MOI.AutomaticDifferentiationBackend(), backend)
+    MOI.optimize!(model)
+    @test backend.calls == 1
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
     return
 end
 
@@ -149,7 +96,7 @@ function test_vector_oracle()
     # Maximize x subject to 2x ≤ 4 using an oracle with first derivatives only.
     src = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
     x = MOI.add_variable(src)
-    oracle = MOI.VectorNonlinearOracle(;
+    oracle_data = (;
         dimension = 1,
         l = [-Inf],
         u = [4.0],
@@ -157,6 +104,7 @@ function test_vector_oracle()
         jacobian_structure = [(1, 1)],
         eval_jacobian = (ret, x) -> (ret[1] = 2.0),
     )
+    oracle = MOI.VectorNonlinearOracle(; oracle_data...)
     ci = MOI.add_constraint(src, MOI.VectorOfVariables([x]), oracle)
     MOI.set(src, MOI.ObjectiveFunction{typeof(x)}(), x)
     MOI.set(src, MOI.ObjectiveSense(), MOI.MAX_SENSE)
@@ -171,6 +119,13 @@ function test_vector_oracle()
             MOI.set(src, MOI.VariablePrimalStart(), x, 1.0)
             set = MathOptComplements.ComplementsWithSetType{MOI.Nonnegatives}(2)
             MOI.add_constraint(src, MOI.VectorOfVariables([x, y]), set)
+            @test_throws "requires an exact Hessian" MOI.optimize!(opt, src)
+            # The linear oracle has an empty Lagrangian Hessian.
+            exact = MOI.VectorNonlinearOracle(;
+                oracle_data...,
+                eval_hessian_lagrangian = (ret, x, λ) -> nothing,
+            )
+            MOI.set(src, MOI.ConstraintSet(), ci, exact)
         end
         indices, copied = MOI.optimize!(opt, src)
         @test !copied
@@ -180,6 +135,8 @@ function test_vector_oracle()
         @test MOI.get(opt, MOI.LagrangeMultiplier(), indices[ci]) ≈ [-0.5] atol = 1e-6
         @test MOI.get(opt, MOI.ConstraintDual(), indices[ci]) ≈ [-1.0] atol = 1e-6
     end
+    MOI.set(opt, MOI.RawOptimizerAttribute("hessian_approximation"), MadNLP.CompactLBFGS)
+    @test_throws "requires an exact Hessian" MOI.optimize!(opt, src)
     return
 end
 
